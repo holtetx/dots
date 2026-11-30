@@ -125,6 +125,13 @@ export default class Tabs extends View {
           openOverlay({ mod: "mh-help", kind: "dialog", width: 0.7, height: 0.85, props: { usage: true } });
           continue;
         }
+        // cmd-w: the focused pane while its tab has others, else the tab (the space with its last tab).
+        if (command === "close") {
+          const f = focused();
+          if (f?.pane && panes().filter((p) => p.tab === f.tab).length > 1) run("pane.close", { pane: f.pane });
+          else run("tab.close");
+          continue;
+        }
         if (command === "test-toast") {
           testToast();
           continue;

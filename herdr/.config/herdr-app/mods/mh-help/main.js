@@ -39,6 +39,7 @@ const DESCRIBE = {
   "mh-tabs.space-#": [SPACES, "Go to space 1-9"],
   "tab.new": [SPACES, "New tab"],
   "tab.close": [SPACES, "Close the tab"],
+  "mh-tabs.close": [PANES, "Close the pane; the tab when it is the last pane"],
   "tab.rename": [SPACES, "Rename the tab"],
   "tab.next": [SPACES, "Next tab"],
   "tab.prev": [SPACES, "Previous tab"],
