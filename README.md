@@ -45,6 +45,11 @@ Settings that differ per Mac, or that must not be public, are in `~/.config/herd
 ```zsh
 [ -e ~/.config/herdr-app/mh-state.json ] || echo '{}' > ~/.config/herdr-app/mh-state.json
 ```
+On the work Mac, a copy is in 1Password (document `Herdr mh-state`). Use your work account and vault. Update it after you edit the file, and use it to set up a new work Mac:
+```zsh
+op document edit "Herdr mh-state" ~/.config/herdr-app/mh-state.json --account <account> --vault <vault>
+op document get "Herdr mh-state" --account <account> --vault <vault> --out-file ~/.config/herdr-app/mh-state.json
+```
 You can edit the file while Herdr runs. Herdr reads it again within 2 seconds, and writes it back when its own keys change. Then it keeps only the keys below (`FILES` in `mods/mh-footer/settings.js`), so a key it does not know is lost.
 
 | Key | Mac | What it does |
