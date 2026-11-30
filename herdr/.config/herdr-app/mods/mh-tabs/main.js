@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { button } from "./pixel.js";
 import { track } from "./stats.js";
-import { watchUsage } from "./usage.js";
+import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
 import { spaces, panes, agents, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge } from "herdr";
 
@@ -123,6 +123,13 @@ export default class Tabs extends View {
         }
         if (command === "usage") {
           openOverlay({ mod: "mh-help", kind: "dialog", width: 0.7, height: 0.85, props: { usage: true } });
+          continue;
+        }
+        if (command === "close") {
+          const f = focused();
+          closedByKey();
+          if (f?.pane && panes().filter((p) => p.tab === f.tab).length > 1) run("pane.close", { pane: f.pane });
+          else run("tab.close");
           continue;
         }
         if (command === "test-toast") {

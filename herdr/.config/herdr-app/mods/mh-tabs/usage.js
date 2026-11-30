@@ -2,13 +2,22 @@ import { spaces, shared, layout, notify, window, home, appHome, readTextFile } f
 import { track, LOG_DIR } from "./stats.js";
 import { changes, find, logFiles, nextTip, parseLog, snapshot } from "./usage-data.js";
 
+// mh-tabs.close logs as a key, so the close it causes is not logged again as a state change.
+// shortcut: a 10 s window, so a space close confirmed later counts twice; a close from a second window too.
+let keyClose = 0;
+export const closedByKey = () => { keyClose = Date.now(); };
+const CLOSES = ["pane.close", "tab.close", "space.close"];
+
 export function watchUsage(cx) {
   // Other windows (new-window.sh) see the same spaces: count them once.
   if (appHome() !== `${home()}/.config/herdr-app`) return;
   let last = null;
   cx.timer.every(2000, () => {
     const now = snapshot(spaces(), shared("layout"), !find(layout(), "sidebar")?.hidden);
-    if (last) for (const f of changes(last, now)) track(f, "state");
+    if (last) for (const f of changes(last, now)) {
+      if (CLOSES.includes(f) && Date.now() - keyClose < 10000) { keyClose = 0; continue; }
+      track(f, "state");
+    }
     last = now;
   });
   cx.timer.every(10 * 60 * 1000, (cx) => window()?.active && cx.spawn(() => tip().catch(() => {})));
