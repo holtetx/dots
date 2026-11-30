@@ -49,7 +49,7 @@ async function live() {
 }
 
 let node = null;
-const nodejs = async () => (node ??= (await exec("sh", ["-lc", "command -v node"])).stdout.trim() || "node");
+const nodejs = async () => (node ??= (await exec("sh", ["-lc", "command -v node || mise which node 2>/dev/null"])).stdout.trim() || "node");
 
 async function history() {
   const r = await exec(await nodejs(), [`${appHome()}/mods/mh-sessions/scan.mjs`], { timeout: 60000 });

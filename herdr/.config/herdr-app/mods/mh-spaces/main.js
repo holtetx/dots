@@ -66,7 +66,7 @@ const machineOf = (id) => (id.includes("/") ? id.split("/")[0] : null);
 const nodes = {};
 async function transcriptLinks(on) {
   const script = await readTextFile(`${appHome()}/mods/mh-spaces/history.mjs`);
-  nodes[on ?? ""] ??= (await exec("sh", ["-lc", "command -v node"], { on })).stdout.trim() || "node";
+  nodes[on ?? ""] ??= (await exec("sh", ["-lc", "command -v node || mise which node 2>/dev/null"], { on })).stdout.trim() || "node";
   const r = await exec(nodes[on ?? ""], ["--input-type=module", "-e", script], { on, timeout: 300000 });
   return r.code === 0 ? JSON.parse(r.stdout) : [];
 }

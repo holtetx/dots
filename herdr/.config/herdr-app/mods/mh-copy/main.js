@@ -18,7 +18,7 @@ const sleep = (cx, ms) => new Promise((resolve) => cx.timer.after(ms, () => reso
 let nvim = null;
 const neovim = async () => (nvim ??= (await exec("sh", ["-lc", "command -v nvim"])).stdout.trim() || "nvim");
 let node = null;
-const nodejs = async () => (node ??= (await exec("sh", ["-lc", "command -v node"])).stdout.trim() || "node");
+const nodejs = async () => (node ??= (await exec("sh", ["-lc", "command -v node || mise which node 2>/dev/null"])).stdout.trim() || "node");
 
 // The temp file each way of reading the pane writes, and how Neovim shows it. Plain
 // is `hc read`'s text, read-only. Coloured is capture.mjs's output through
