@@ -126,6 +126,7 @@ export async function createJiraIssue({ project, title, description, me, column 
     project: { key: project }, issuetype: { name: "Task" }, summary: title,
     assignee: me ? { accountId: a.me } : null,
     ...(description.trim() && { description: textToAdf(description) }),
+    ...cfg.fields,
   };
   const { key } = await call(a, "POST", "/rest/api/3/issue", {}, { fields });
   const url = `https://${a.site}/browse/${key}`;

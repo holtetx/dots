@@ -64,7 +64,7 @@ Work Mac example (all values are placeholders):
     "op": { "-ruter": "op://Vault/Router/password", "*": "op://Vault/Kiosk/password" },
     "folder": "~/dev/work"
   },
-  "mh-jira": { "account": "my.1password.eu", "vault": "Vault", "item": "Jira", "folded": ["Done"] },
+  "mh-jira": { "account": "my.1password.eu", "vault": "Vault", "item": "Jira", "folded": ["Done"], "fields": { "customfield_10001": { "id": "10002" } } },
   "mh-lunch": { "canteen": "1234567", "building": "1234568" }
 }
 ```
@@ -72,7 +72,7 @@ Work Mac example (all values are placeholders):
 - `mh-ssh.hostname`: only hosts with this HostName get a password. With a dot at the end it is a network prefix (`10.0.0.`). Without one, it must be the exact HostName. Without `hostname`, no host gets a password.
 - `mh-ssh.op`: one `op://` reference, or a map from the end of a Host alias (`-ruter`) to a reference, with `*` for the others.
 - `mh-ssh.folder`: where Claude starts beside an ssh session. Default `~`.
-- `mh-jira`: the 1Password account, vault and item. The item has the fields `email`, `site` (`name.atlassian.net`), `board` (a number) and `credential` (an Atlassian API token). `folded`: column names to show folded at first. Backlog is always folded at first.
+- `mh-jira`: the 1Password account, vault and item. The item has the fields `email`, `site` (`name.atlassian.net`), `board` (a number) and `credential` (an Atlassian API token). `folded`: column names to show folded at first. Backlog is always folded at first. `fields`: Jira fields set on each new issue, such as a team field and its option ID.
 - `mh-lunch`: izy's canteen and building IDs, as strings of digits.
 
 The private Mac needs only `{}`, or `mh-board` if you want the board to show more repos. More detail for agents: `herdr/.config/herdr-app/AGENTS.local.md`.
