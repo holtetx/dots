@@ -99,7 +99,7 @@ function key(view, e, cx) {
   if (e.key === "r") return load(view, cx), true;
   const d = memory[view.url];
   if (e.key === "s" && d?.jira) return openStatus({ ...d, key: d.ref, url: view.url }, "preview.focus"), true;
-  if (e.key === "a" && d?.jira) return toggleAssign({ ...d, key: d.ref, url: view.url }, cx, (note, failed) => (failed ? (view.error = note) : (view.busy = true))), true;
+  if (e.key === "a" && d?.jira) return toggleAssign({ ...d, key: d.ref, url: view.url }, cx, (note) => (view.error = note)), true;
   return false;
 }
 

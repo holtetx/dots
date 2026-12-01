@@ -641,16 +641,15 @@ export const statusLegend = (t, dark) => [["To Do", "new", "not started"], ["In 
 // back: the shared key the status dialog sets when it closes, so the view under it takes the keyboard back.
 export const openStatus = (it, back) => openOverlay({ mod: "mh-spaces", kind: "dialog", width: 420, height: 440, props: { status: it.key, url: it.url, title: it.title ?? "", from: { id: it.statusId, name: it.status, category: it.statusCategory }, back } });
 
-// a: assign to me, or unassign when it is mine. jira.moved reloads the board and the preview.
+// a: assign to me, or unassign when it is mine. say gets only an error. jira.moved reloads the board and the preview.
 export function toggleAssign(it, cx, say) {
   track("mh-spaces.jira.assign", "key");
-  say(`${it.key}: asking Jira…`);
   cx.spawn(async (cx) => {
     try {
       const mine = await jiraAssign(it.key, it.assigneeId);
       setShared("jira.moved", { key: it.key, url: it.url, note: `${it.key} ${mine ? "assigned to you" : "unassigned"}.`, at: Date.now() });
     } catch (e) {
-      say(String(e?.message ?? e), true);
+      say(String(e?.message ?? e));
     }
     cx.notify();
   });
