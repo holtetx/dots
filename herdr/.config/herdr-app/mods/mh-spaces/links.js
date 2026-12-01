@@ -152,6 +152,12 @@ function filter(text) {
   return (it, url) => words.every((w) => `#${it?.number ?? ""} ${it?.title ?? ""} ${it?.branch ?? ""} ${it?.author ?? ""} ${url}`.toLowerCase().includes(w));
 }
 
+// The board's Jira tab names a Jira issue; until it has shown this run, the key is all there is.
+const titleOf = (url, items) => {
+  const it = items[url] ?? unknown(url, 0);
+  return it.title || (it.kind === "jira" ? "Jira issue" : url.replace(/^https:\/\/(github\.com\/)?/, ""));
+};
+
 export function linkRender(view) {
   const t = theme();
   const dark = darkOf(t);
@@ -206,8 +212,8 @@ export function linkRender(view) {
   const linkedRow = (r, i) => base(r, i)
     .when(r.hidden, (el) => el.opacity(0.5))
     .on_click((_e, cx) => { track("mh-spaces.link.open-click", "click"); open(r.url, cx); })
-    .child(div().w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`)))
-    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child((items[r.url] ?? unknown(r.url, 0)).title || r.url.replace(/^https:\/\/(github\.com\/)?/, "")))
+    .child(div().min_w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`)))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(titleOf(r.url, items)))
     .child(div().flex_none().max_w(160).truncate().text_size(11).text_color(t.dim).child(r.hidden ? `hidden · ${r.from}` : r.from))
     .child(div().id(`drop-${r.url}`).flex_none().p(2).rounded(6).text_color(t.dim)
       .hover((el) => el.bg(t.selected).text_color(t.foreground))
