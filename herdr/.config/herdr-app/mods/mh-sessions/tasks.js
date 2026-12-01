@@ -220,7 +220,7 @@ function helpPanel(t, dark, only) {
     ["type", only ? "search its sessions" : "search tasks and their sessions"], ["↓↑ ^J ^K ^N ^P", "move"],
     ["↵", only ? "go to or resume a session, start a new one" : "open a task; go to or resume a session"],
     ["⇧↵", "resume in its repo when its folder is gone"], ["⌘↵", "bring a session from another machine here"],
-    ["⌃space", "preview the task"], ["^D", "forget an ended session's link"], ["esc", "close"],
+    ["^space", "preview the task"], ["^D", "forget an ended session's link"], ["esc", "close"],
   ];
   const marks = [
     ...(only ? [] : [
@@ -357,6 +357,6 @@ export function taskRender(view, t) {
         .when(empty, (el) => el.child(div().p(10).text_color(t.dim).child(none ? "No linked tasks yet. Link a PR or issue to an agent with ctrl-a g, or to its space with ctrl-a G." : "No matching tasks."))),
     )
     .when(Boolean(view.error), (el) => el.child(div().text_color(t.blocked).child(view.error)))
-    .child(h_flex().justify_end().text_size(11).text_color(t.dim).child([hintOf(view, selected) || "⌃space preview", "? keys", "esc close"].filter(Boolean).join(" · ")))
+    .child(h_flex().justify_end().text_size(11).text_color(t.dim).child([hintOf(view, selected) || (previewUrl(selected) ? "^space preview" : ""), "? keys", "esc close"].filter(Boolean).join(" · ")))
     .when(Boolean(view.help), (el) => el.child(helpPanel(t, dark, only)));
 }

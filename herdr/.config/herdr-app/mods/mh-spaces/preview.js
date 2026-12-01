@@ -261,7 +261,7 @@ export function previewRender(view) {
   const note = view.busy ? "loading" : view.error || view.note;
   const footer = h_flex().flex_none().gap(12).items_center().text_size(11).text_color(t.dim)
     .child(div().flex_1().min_w(0).truncate().text_color(view.error ? t.blocked : t.dim).child(d ? note : ""))
-    .child(div().flex_none().child(`${!d ? "" : d.jira ? "s status · a assign · ⌃↵ Jira · " : "⌃↵ GitHub · "}? keys · esc close`));
+    .child(div().flex_none().child(`${!d ? "" : d.jira ? "s status · a assign · ^↵ Jira · " : "^↵ GitHub · "}? keys · esc close`));
   const root = v_flex()
     .id("preview")
     .track_focus(view.handle)
@@ -294,8 +294,8 @@ function helpPanel(d, t, dark) {
   const keys = [
     ["j k ↓ ↑", "move between blocks"], ["^D ^U", "3 blocks down, up"], ["g G", "top, end"],
     ...(d?.jira
-      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["a", "assign to me, or unassign"], ["⌃↵", "open the block in Jira"]]
-      : [["⌃↵", "open the block on GitHub"]]),
+      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["a", "assign to me, or unassign"], ["^↵", "open the block in Jira"]]
+      : [["^↵", "open the block on GitHub"]]),
     ["r", "refresh"], ["esc space", "close"],
   ];
   const text = (word, color) => div().text_size(12).text_color(color).child(word);

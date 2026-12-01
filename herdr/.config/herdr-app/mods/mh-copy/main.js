@@ -382,7 +382,7 @@ export default class Copy extends View {
     if (L) for (let r = this.top; r < Math.min(L.length, this.top + this.rows); r++) rows.push(this.line(t, r, lh));
     const mode = this.mode === "line" ? "V-LINE" : this.mode === "char" ? "VISUAL" : "COPY";
     const tone = this.mode ? t.accent : t.foreground;
-    const hint = this.anchor ? "y copy · ^/ keys · esc cancel" : "v select · y copy · / search · ^/ keys · esc close";
+    const hint = this.searching ? "↵ find · esc cancel" : this.anchor ? "y copy · ^/ keys · esc cancel" : "v select · y copy · / search · ^/ keys · esc close";
     return v_flex()
       .id("copy-mode")
       .relative()

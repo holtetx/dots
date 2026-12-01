@@ -359,7 +359,11 @@ export default class Spacing extends View {
             .on_click((_e, cx) => { view.reset(); cx.notify(); }))
           .child("RESET TO DEFAULTS"))
         .child(div().flex_1())
-        .child(div().min_w(0).truncate().child(this.editing ? "↵ add · esc close" : "tab next tab · ? keys · esc close")))
+        .child(this.editing
+          ? div().min_w(0).truncate().child("↵ add · esc close")
+          : h_flex().min_w(0).gap(4)
+            .child(div().min_w(0).truncate().child("tab next tab"))
+            .child(div().flex_none().child("· ? keys · esc close"))))
       .when(Boolean(this.help), (el) => el.child(keyPanel(t, [["KEYS", [
         ["↑↓ j k", "choose"], ["←→ h l - +", "change (Spacing, Sidebar)"], ["space ↵", "toggle (Hints, Links, Board)"],
         ["a", "add a repo (Board)"], ["↵", "add the repo typed"], ["tab ⇧tab", "next, previous tab"], ["esc", "close"],
