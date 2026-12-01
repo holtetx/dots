@@ -106,7 +106,7 @@ export function statusRender(view) {
         .child(div().w(10).flex_none().text_size(11).text_color(t.dim).child(i < 9 ? String(i + 1) : ""))
         .child(statusChip(r.to, r.category, t, dark))
         .when(r.name !== r.to, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(r.name))))))
-    .child(h_flex().flex_none().justify_end().text_size(11).text_color(t.dim).child("? keys · esc close"))
+    .child(h_flex().flex_none().justify_end().text_size(11).text_color(t.dim).child("1-9 pick · ? keys · esc close"))
     .when(Boolean(view.help), (el) => el.child(keyPanel(t, [
       ["KEYS", [["j k ↓ ↑", "choose"], ["↵", "move to it"], ["1-9", "move to that status"], ["esc", "close"]]],
       ["MARKS", statusLegend(t, dark)],

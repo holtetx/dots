@@ -184,7 +184,7 @@ export default class Ssh extends View {
           .children(items.map(row))
           .when(typed && items.length === 0, (el) => el.child(div().p(10).text_color(t.dim).child(this.hosts ? "No matching hosts in ~/.ssh/config." : "Reading ~/.ssh/config…"))),
       )
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("? keys · esc close"))
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("↵ ssh · ⌘↵ with Claude · ? keys · esc close"))
       .when(Boolean(this.help), (el) => el.child(keyPanel(t, [["KEYS", [
         ["type", "filter by host, note or address"], ["↓↑ ^J ^K ^N ^P", "move"],
         ["↵", "ssh in a new space, or go to its space"], ["⌘↵", "ssh and Claude; on an open host, add Claude"], ["esc", "close"],

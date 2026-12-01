@@ -829,7 +829,7 @@ function pickerPanel(view, t, dark) {
           .child(div().w(150).flex_none().truncate().text_size(11.5).text_color(t.dim).child(refOf(r.it)))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.it.title || r.url))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(r.why)))))
-      .child(h_flex().flex_none().justify_end().text_size(11).text_color(t.dim).child("space preview · ↵ go to · ⌃↵ open · esc back")));
+      .child(h_flex().flex_none().justify_end().text_size(11).text_color(t.dim).child("space preview · ↵ go to · ^↵ open · esc back")));
 }
 
 export function boardRender(view) {
@@ -870,9 +870,11 @@ export function boardRender(view) {
     gh?.missing?.length ? `Not on GitHub, or gh can't see: ${gh.missing.join(", ")}` : "",
     gh?.partial ? "Some repos couldn't be asked." : "",
   ].filter(Boolean);
+  const keys = view.picker || view.help || view.searching ? ""
+    : (tab.id === "prs" ? ["space preview", "↵ sessions", "w watch", "/ search"] : tab.github ? ["space preview", "↵ sessions", "/ search"] : ["space preview", "s status", "a assign", "n new"]).join(" · ");
   const hint = view.picker || view.help ? "" : view.searching
     ? ["↓↑ ^J ^K move", "↵ keep filter", "esc clear"].join(" · ")
-    : ["? keys", view.text ? "esc clear search" : "esc close"].join(" · ");
+    : `${keys ? "· " : ""}? keys · ${view.text ? "esc clear search" : "esc close"}`;
   return v_flex()
     .id("board")
     .relative()
@@ -898,7 +900,9 @@ export function boardRender(view) {
       .when(bots > 0, (el) => el.child(button(div(), t, false).id("bots").flex_none().px(7).py(2).cursor_pointer().text_size(11).text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .on_click((_e, cx) => { track("mh-spaces.board.bots-click", "click"); memory.bots = !memory.bots; view.reveal = true; cx.notify(); })
         .child(memory.bots ? `Dependabot shown ${bots}` : `Dependabot hidden ${bots}`).tooltip("b · show or hide Dependabot PRs")))
-      .child(div().flex_1().min_w(0).truncate().text_right().text_size(11).text_color(t.dim).child(hint)))
+      .child(h_flex().flex_1().min_w(0).justify_end().gap(4).text_size(11).text_color(t.dim)
+        .when(Boolean(keys), (el) => el.child(div().min_w(0).truncate().child(keys)))
+        .child(div().min_w(0).truncate().when(Boolean(keys), (el) => el.flex_none()).child(hint))))
     .when(view.searching || Boolean(view.text), (el) => el.child(
       frame(h_flex(), view.searching ? t.accent : t.input, t.background).h(30).flex_none().px(12).gap(8).items_center()
         .child(svg(ICON("search")).size(13).text_color(t.dim))
@@ -914,7 +918,7 @@ function helpPanel(tab, t, dark) {
   const keys = [
     ["h j k l", "move; on a stack, l and h open and fold it"], ["^D ^U ^J ^K", "scroll"], ["g G", "first, last"], ["/", "search"],
     ...(tab.github
-      ? [["space", "preview"], ["↵", "sessions"], ["⌃↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["b", "show or hide Dependabot"]]
+      ? [["space", "preview"], ["↵", "sessions"], ["^↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["b", "show or hide Dependabot"]]
       : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["n", "new issue"], ["space", "preview"], ["↵", "open in Jira"]]),
     ["tab, 1-9", "next tab, a tab"], ["r", "refresh"], ["esc", "close"],
   ];

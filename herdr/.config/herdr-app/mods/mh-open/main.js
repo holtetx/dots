@@ -230,7 +230,7 @@ export default class Open extends View {
           .when(empty, (el) => el.child(div().p(10).text_color(t.dim).child("No matching folders."))),
       )
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.blocked).child(this.error)))
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("? keys · esc close"))
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("↵ space · ⌘↵ tab · ⇧↵ pane · ⌘⇧C Claude · ? keys · esc close"))
       .when(Boolean(this.help), (el) => el.child(this.helpPanel(t)));
   }
 

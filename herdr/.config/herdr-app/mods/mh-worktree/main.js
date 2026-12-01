@@ -342,7 +342,7 @@ export default class Worktree extends View {
               .child(Scrollbar.vertical("wt-list").absolute().inset_0()),
           ),
       )
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("? keys · esc close"))
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("↵ open · ? keys · esc close"))
       .when(Boolean(this.help), (el) => el.child(keyPanel(t, [
         ["KEYS", [["type", "filter by branch or folder"], ["↓↑", "move"], ["↵", "go to its space, or open it in a new one"], ["esc", "close"]]],
         ["MARKS", [

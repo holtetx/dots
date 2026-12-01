@@ -237,7 +237,7 @@ export function linkRender(view) {
     : /^#?\d+$/.test(text) ? `${text.replace(/^#?/, "#")} isn't here: ↵ looks it up on GitHub.`
     : "Nothing matches.";
 
-  const hint = view.busy ? "looking it up…" : "? keys · esc close";
+  const hint = view.busy ? "looking it up…" : "↵ link · ^D unlink · ? keys · esc close";
 
   return v_flex()
     .id("links")
