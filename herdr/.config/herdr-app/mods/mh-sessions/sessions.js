@@ -114,7 +114,8 @@ export async function resume(rec, here = false) {
 // first, then taken over by Claude with --worktree. Moved to `branch` (a PR's) first when
 // there's one. The spaces sidebar links it to `url` once it runs (shared("board.link.ask")).
 // "" or what went wrong.
-export async function startNew({ path, machine, worktree: own, name, branch, url }) {
+// fresh: a new branch `name` from origin/HEAD for the worktree (a Jira issue), else Claude's own.
+export async function startNew({ path, machine, worktree: own, name, branch, url, fresh }) {
   const on = machine ?? null;
   if ((await missing([path], on)).size) return `${tilde(path)} isn't there${on ? ` on ${on}` : ""}.`;
   const why = (r) => (r.stderr || r.stdout || "").trim().split("\n").pop() || `exit ${r.code}`;
@@ -130,7 +131,14 @@ export async function startNew({ path, machine, worktree: own, name, branch, url
     // One that is there already (kept at the end of an earlier session) is used again.
     if ((await missing([cwd], on)).size) {
       if (branch) await git(["branch", "--track", branch, `origin/${branch}`]);
-      const r = await git(branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd]);
+      let add = branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd];
+      if (fresh) {
+        const f = await git(["fetch", "origin"]);
+        if (f.code !== 0) return `Couldn't fetch origin: ${why(f)}`;
+        const had = (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).code === 0;
+        add = had ? ["worktree", "add", cwd, name] : ["worktree", "add", "--no-track", "-b", name, cwd, "origin/HEAD"];
+      }
+      const r = await git(add);
       if (r.code !== 0) return `Couldn't make the worktree: ${why(r)}`;
     }
     const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);

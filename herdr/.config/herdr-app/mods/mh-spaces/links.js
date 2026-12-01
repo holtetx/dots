@@ -3,11 +3,11 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, spaces, panes, agents, terminals, exec, shared, setShared } from "herdr";
-import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks } from "./github.js";
+import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks, unknown } from "./github.js";
 import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { GREEN, RED } from "./jira.js";
+import { GREEN, RED, jiraKeyOf } from "./jira.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
 const agentOf = () => agents().find((a) => a.address === props()?.agent);
@@ -26,7 +26,7 @@ export function linkInit(view, cx) {
   view.childOf = [];
   view.scroll = ScrollHandle.new();
   view.handle = cx.focus_handle();
-  view.input = InputState.new({ placeholder: "Filter open PRs, or paste a PR or issue URL, owner/repo#12 or #12" });
+  view.input = InputState.new({ placeholder: "Filter open PRs, or paste a PR, issue or Jira URL, owner/repo#12 or #12" });
   view.input.on("change", (_e, cx) => { view.error = ""; view.at = 0; cx.notify(); });
   view.input.on("submit", (e, cx) => { trackSubmit("mh-spaces.link", e); enter(view, cx); });
   view.input.focus();
@@ -106,6 +106,8 @@ function enter(view, cx) {
   if (sel?.pr) return link(view, sel.pr, cx);
   if (sel) return open(sel.url, cx);
   const text = view.input.value();
+  // A Jira issue is linked as it is: no lookup.
+  if (jiraKeyOf(text.trim())) return link(view, unknown(text.trim(), Date.now()), cx);
   if (view.busy || !text.trim()) return;
   view.busy = true;
   view.error = "";
@@ -134,7 +136,7 @@ function drop(view, id, r, cx) {
   if (sids.length) forgetHistory(split(id)[0], sids, r.url).catch(() => null);
 }
 
-const REFERENCE = /github\.com\/|^[\w.-]+\/[\w.-]+#\d+$/;
+const REFERENCE = /github\.com\/|\.atlassian\.net\/browse\/|^[\w.-]+\/[\w.-]+#\d+$/;
 const via = (it) => `#${it?.number ?? "?"}`;
 
 // What's typed: nothing (everything), a number (that one), a reference elsewhere
@@ -204,7 +206,7 @@ export function linkRender(view) {
     .when(r.hidden, (el) => el.opacity(0.5))
     .on_click((_e, cx) => { track("mh-spaces.link.open-click", "click"); open(r.url, cx); })
     .child(div().w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`)))
-    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(items[r.url]?.title || r.url.replace(/^https:\/\/(github\.com\/)?/, "")))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child((items[r.url] ?? unknown(r.url, 0)).title || r.url.replace(/^https:\/\/(github\.com\/)?/, "")))
     .child(div().flex_none().max_w(160).truncate().text_size(11).text_color(t.dim).child(r.hidden ? `hidden · ${r.from}` : r.from))
     .child(div().id(`drop-${r.url}`).flex_none().p(2).rounded(6).text_color(t.dim)
       .hover((el) => el.bg(t.selected).text_color(t.foreground))

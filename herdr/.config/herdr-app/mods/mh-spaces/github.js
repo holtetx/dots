@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, shared, setShared } from "herdr";
-import { GRAY, GREEN, PURPLE, RED, YELLOW } from "./jira.js";
+import { BLUE, GRAY, GREEN, PURPLE, RED, YELLOW, jiraKeyOf } from "./jira.js";
 import { darkOf } from "./pixel.js";
 import { rollupState } from "./checks-data.js";
 import { track } from "./stats.js";
@@ -27,11 +27,14 @@ export const GH = {
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },
+  "jira-open": { icon: "mods/mh-spaces/circle-dashed.svg", color: BLUE, label: "Jira" },
+  "jira-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Jira, done" },
 };
-export const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip"]);
+export const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "jira-done"]);
 export const stateMarks = (t) => [
   [["open", "draft", "queued", "merged", "closed"], "PR: open, draft, merge queued, merged, closed"],
   [["issue-open", "issue-done", "issue-skip"], "issue: open, closed, not planned"],
+  [["jira-open", "jira-done"], "Jira issue: open, done"],
 ].map(([states, text]) => [h_flex().gap(6).children(states.map((s) => svg(GH[s].icon).size(12).text_color(colorOf(GH[s], t)))), text]);
 export const CHECK_LOOK = {
   failed: { icon: "mods/mh-spaces/circle-x.svg", color: RED, label: "CI failed" },
@@ -63,6 +66,7 @@ export function stateOf(n) {
 }
 
 const parseUrl = (url) => url.match(/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/);
+export const isGitHub = (url) => Boolean(parseUrl(url ?? ""));
 
 export function itemOf(n, at) {
   return { kind: n.__typename === "Issue" ? "issue" : "pr", url: n.url, repo: n.repository?.nameWithOwner ?? "", number: n.number, title: n.title ?? "", state: stateOf(n), review: n.reviewDecision ?? null, at, links: linkedOf(n).map((l) => l.url), ...(n.__typename === "Issue" ? {} : { branch: n.headRefName ?? null, base: n.baseRefName ?? null, ci: rollupState(n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state) }) };
@@ -79,14 +83,20 @@ function collect(n, at, items) {
   }
 }
 
-// What a URL nobody could answer for shows: its number, dimmed.
+// What a URL nobody could answer for shows: its number, dimmed. A Jira issue: its key,
+// and what the board last saw of it (shared("jira.items")).
 export function unknown(url, at) {
+  const key = jiraKeyOf(url);
+  if (key) {
+    const j = shared("jira.items")?.[url];
+    return { kind: "jira", url, key, repo: "", number: null, title: j?.title ?? "", state: j?.statusCategory === "done" ? "jira-done" : "jira-open", at, links: [] };
+  }
   const m = parseUrl(url);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "", state: "unknown", at, links: [] };
 }
 
 function tipOf(it, s) {
-  return [`${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it) && "New activity", it.title].filter(Boolean).join(" · ");
+  return [it.key ?? `${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it) && "New activity", it.title].filter(Boolean).join(" · ");
 }
 
 export const prsOf = (id, gh) => (gh.shown?.spaces?.[id] ?? []).filter((u) => (gh.items?.[u] ?? unknown(u, 0)).kind === "pr");
@@ -174,7 +184,7 @@ export async function resolve(text, repo) {
   const s = text.trim();
   const m = s.match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:pull|issues)\/(\d+)/) ?? s.match(/^([\w.-]+)\/([\w.-]+)#(\d+)$/);
   const short = s.match(/^#?(\d+)$/);
-  if (!m && !(short && repo)) throw new Error(short ? "This space isn't in a GitHub repo: paste a URL or owner/repo#12." : "Paste a PR or issue URL, owner/repo#12 or #12.");
+  if (!m && !(short && repo)) throw new Error(short ? "This space isn't in a GitHub repo: paste a URL or owner/repo#12." : "Paste a PR, issue or Jira URL, owner/repo#12 or #12.");
   const [owner, name, number] = m ? m.slice(1) : [...repo.split("/"), short[1]];
   const data = await graphql(`r: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issueOrPullRequest(number: ${Number(number)}) { ${NODE} } }`);
   const n = data?.r?.issueOrPullRequest;
@@ -263,15 +273,15 @@ export function badge(url, items, t, id) {
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.badge", "click"); markRead([it]); open(url, cx); })
     .map((el) => marks(el, it, s, Boolean(unreadOf(it)), t))
-    .child(String(it.number ?? "?"));
+    .child(String(it.key ?? it.number ?? "?"));
 }
 
-// One icon per kind (PR, issue), in the state of the one most worth a
+// One icon per kind (PR, issue, Jira), in the state of the one most worth a
 // look (open before done, known before unknown, news first), with how many when more
 // than one. A click opens the link, or calls `many` (the link dialog) when there are several.
 export function kinds(urls, items, t, id, many) {
   const rank = (u) => (!GH[items[u]?.state] ? 4 : FINAL.has(items[u].state) ? 2 : 0) + (unreadOf(items[u]) ? 0 : 1);
-  const groups = ["pr", "issue"].map((kind) => urls.filter((u) => (items[u] ?? unknown(u, 0)).kind === kind)).filter((g) => g.length);
+  const groups = ["pr", "issue", "jira"].map((kind) => urls.filter((u) => (items[u] ?? unknown(u, 0)).kind === kind)).filter((g) => g.length);
   return h_flex()
     .flex_none()
     .gap(6)

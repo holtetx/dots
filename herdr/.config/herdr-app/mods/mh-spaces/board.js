@@ -8,7 +8,7 @@ import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
-import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, foldKey, hue, initials } from "./jira.js";
+import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey } from "./stats.js";
 import { toggleWatch, watchButton } from "./watch.js";
@@ -123,6 +123,9 @@ function load(view, cx, key, stamp, work) {
     view.busy[key] = false;
     cx.notify();
     if (key === "jira" && memory.data.jira) {
+      // Names Jira links in the sidebar and the tasks list.
+      const known = Object.fromEntries(memory.data.jira.sections.flatMap((s) => s.items).map((i) => [i.url, { key: i.key, title: i.title, statusCategory: i.statusCategory }]));
+      setShared("jira.items", { ...shared("jira.items"), ...known });
       await loadAvatars(memory.data.jira.sections.flatMap((s) => s.items.map((i) => i.assigneeAvatar)));
       cx.notify();
     }
@@ -301,17 +304,16 @@ function openUrl(it, cx) {
   open(it.url, cx);
 }
 
-// ↵ and double-click: a Jira issue opens in the browser; a GitHub item lists its sessions.
-const pickItem = (view, it, cx) => (it.kind === "jira" ? openUrl(it, cx) : sessions(view, it));
-
 // What a new session for `it` would start in: its repo, a PR's branch, and a worktree's name.
+// A Jira issue has no repo: any sidebar repo, in a worktree on a new branch named after it.
 function startOf(it) {
+  if (it.kind === "jira") return { repos: Object.keys(shared("board.places") ?? {}), branch: null, name: branchOf(it.key, it.title), fresh: true };
   const branch = it.kind === "pr" && !it.fork ? it.branch : null;
   const name = it.kind === "pr" ? it.branch?.replaceAll("/", "-") || `pr-${it.number}` : `issue-${it.number}`;
   return { repos: it.repo ? [it.repo] : [], branch, name };
 }
 
-// ↵: the item's sessions, in mh-sessions' tasks list for it, with new ones to start in its
+// ↵ and double-click: the item's sessions, in mh-sessions' tasks list for it, with new ones to start in its
 // repo; picking one closes the board too.
 function sessions(view, it) {
   if (!it) return;
@@ -400,7 +402,7 @@ function key(view, e, cx) {
   if (e.key === "enter") {
     if (m.control) it && openUrl(it, cx);
     else if (m.alt) linked(view, it);
-    else if (it) pickItem(view, it, cx);
+    else if (it) sessions(view, it);
     return true;
   }
   if (view.model.tab.id === "jira" && jiraKey(view, e, cx)) return true;
@@ -528,7 +530,7 @@ function select(view, tabId, sel, e, cx, it) {
   memory.sel[tabId] = sel;
   view.note = "";
   if (e.modifiers.control) openUrl(it, cx);
-  else if (e.click_count >= 2) pickItem(view, it, cx);
+  else if (e.click_count >= 2) sessions(view, it);
   cx.notify();
 }
 
@@ -871,7 +873,7 @@ export function boardRender(view) {
     gh?.partial ? "Some repos couldn't be asked." : "",
   ].filter(Boolean);
   const keys = view.picker || view.help || view.searching ? ""
-    : (tab.id === "prs" ? ["space preview", "↵ sessions", "w watch", "/ search"] : tab.github ? ["space preview", "↵ sessions", "/ search"] : ["space preview", "s status", "a assign", "n new"]).join(" · ");
+    : (tab.id === "prs" ? ["space preview", "↵ sessions", "w watch", "/ search"] : tab.github ? ["space preview", "↵ sessions", "/ search"] : ["space preview", "↵ sessions", "s status", "n new"]).join(" · ");
   const hint = view.picker || view.help ? "" : view.searching
     ? ["↓↑ ^J ^K move", "↵ keep filter", "esc clear"].join(" · ")
     : `${keys ? "· " : ""}? keys · ${view.text ? "esc clear search" : "esc close"}`;
@@ -919,7 +921,7 @@ function helpPanel(tab, t, dark) {
     ["h j k l", "move; on a stack, l and h open and fold it"], ["^D ^U ^J ^K", "scroll"], ["g G", "first, last"], ["/", "search"],
     ...(tab.github
       ? [["space", "preview"], ["↵", "sessions"], ["^↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["b", "show or hide Dependabot"]]
-      : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["n", "new issue"], ["space", "preview"], ["↵", "open in Jira"]]),
+      : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["n", "new issue"], ["space", "preview"], ["↵", "sessions"], ["^↵", "open in Jira"]]),
     ["tab, 1-9", "next tab, a tab"], ["r", "refresh"], ["esc", "close"],
   ];
   const marks = tab.github

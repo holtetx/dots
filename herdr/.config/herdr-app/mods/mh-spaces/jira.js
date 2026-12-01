@@ -99,6 +99,18 @@ export const textToAdf = (text) => ({
 
 export const validKey = (k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k ?? "");
 
+// The key of a Jira issue URL (https://<site>/browse/KEY-1), else null.
+export function jiraKeyOf(url) {
+  const m = String(url ?? "").match(/^https:\/\/([^/]+)\/browse\/([^/?#]+)$/);
+  return m && validSite(m[1]) && validKey(m[2]) ? m[2] : null;
+}
+
+// A new branch for an issue: "ETU-12-short-title".
+export function branchOf(key, title) {
+  const slug = String(title ?? "").toLowerCase().replace(/æ/g, "ae").replace(/[øö]/g, "o").replace(/[åä]/g, "a").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");
+  return slug ? `${key}-${slug}` : key;
+}
+
 // Jira's rich text (ADF) as markdown. `url` is where media opens: the API gives no address for it.
 export const adfToMd = (doc, url) => adfBlocks(doc, url).join("\n\n");
 

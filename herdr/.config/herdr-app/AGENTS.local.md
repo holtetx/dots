@@ -35,6 +35,7 @@ All `mh-state.json` keys, their shape and which Mac needs them: README.md in dot
 |---|---|---|
 | Spacing dialog settings | `mh-settings.json` (in dots) | `mods/mh-footer/settings.js`, synced with `shared()` |
 | Space colors, folded folders, board repos (`mh-board`) | `mh-state.json` (this Mac, not in dots) | same file. `new-window.sh` makes it. |
+| What the board last saw of each Jira issue (`url → { key, title, statusCategory }`), to name Jira links | `shared("jira.items")`, this run only | `mods/mh-spaces/board.js` |
 | Links added by hand | herdr-core doc `mh-links` | `mods/mh-spaces/docs.js`, `~/.claude/skills/herdr-link/herdr-link.mjs` |
 | Which Claude session had which links | herdr-core doc `mh-tasks`, shared as `shared("tasks.sessions")` | mh-spaces (`history.mjs` reads the transcripts) |
 | Watched PRs (`{ prs: { url: { seen?, snooze? } } }`) | herdr-core doc `mh-watch` on this Mac | `mods/mh-spaces/watch.js`. Other copies ask through `shared("watch.ask")`. |
@@ -82,6 +83,8 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - The sidebar lists these spaces under SSH, after Other.
 
 ## PR badges
+
+A link is a GitHub PR or issue, or a Jira issue (`https://<site>.atlassian.net/browse/KEY-1`). A Jira link is never looked up: its badge shows the key and what the board's Jira tab last saw. It comes from the board (`↵` on a card) or by hand (link dialog, herdr-link); not from transcripts. A session with a Jira link that opens a PR has both.
 
 A badge on a space comes from a `pr-link` line in the session's transcript (Claude Code writes it when it opens a PR) or from herdr-link. A URL typed in a prompt reaches only the tasks list (`ctrl-a t`). Both need the `claude.session` label.
 
@@ -132,6 +135,7 @@ Choices the owner made. Do not change them without a question.
 - `s` on a card or in its preview opens `mods/mh-spaces/status.js`: a dialog with the statuses Jira's workflow allows a move to, as colored chips (the current one is in the header, not in the list). It is its own dialog, so `esc` closes only it. `1`-`9` or `↵` makes a move and sets `shared("jira.moved")`: the board reloads the Jira tab and keeps the card selected, and the preview reloads. Jira's error shows in the dialog (a move with a required field, such as a resolution, fails).
 - `a` on a card or in its preview assigns the issue to you, or unassigns it when it is yours (`toggleAssign()` in `board.js`). It reads the assignee first (`GET /rest/api/3/issue/<key>?fields=assignee`), as the board may be old. A teammate's issue is not changed: the note says whose it is, and a second `a` on it within 5 s takes it. Your account id comes from `GET /rest/api/3/myself`, once per Herdr run. It sets `shared("jira.moved")` with a note, so the board and the preview reload.
 - `n` opens `mods/mh-spaces/create.js`: a new Task in the board's project (`location.key` of the board configuration). Title, description (plain text, made ADF by `textToAdf` in `jira.js`), assignee No one (first) or Me, and a column (the selected one first). `tab` moves between the fields, `h l` choose on the chip rows, `⌘↵` creates. Calls: `GET /rest/api/3/myself` (only for Me, once per Herdr run), `POST /rest/api/3/issue`, `GET /rest/api/3/issue/<key>?fields=status`, and a transition when that status is not in the column. After the create, an error is a note in the dialog, so a retry makes no second issue. The type is always `Task`, by name.
+- `↵` on a card opens the tasks list for the issue (as on a PR): its sessions, and new ones in every repo of the sidebar's folders (type to filter). The worktree row makes branch `KEY-1-short-title` (`branchOf()` in `jira.js`) from `origin/HEAD` with no upstream, or uses it when it is there; the checkout row leaves the branch alone. The new session is linked to the issue. `^↵` opens the issue in Jira.
 - `space` previews an issue in `preview.js`, laid out as Jira shows it: title on top, description, linked issues and comments on the left, fields on the right. On a linked issue `↵` previews it and `^O` goes back. The text is Jira's rich text (ADF) made markdown by `adfToMd` in `jira.js`. Attachments need a login, so they are a link to the issue.
 - The token: one `op item get` per Herdr run, when the Jira tab first shows, and again after a 401 (a replaced token). Kept in memory only, sent with `fetch`, never in a process list. `op` needs `--account` (3 accounts: without it, op asks once per account) and `</dev/null` (op reads stdin when it is not a terminal, and `exec` never closes stdin, so op waits forever and Herdr freezes).
 - No retries: a 429 says to press `r` later. The tab asks Jira only while it shows.
