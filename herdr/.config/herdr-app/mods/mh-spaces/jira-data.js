@@ -43,7 +43,7 @@ async function call(a, method, path, params = {}, body) {
     auth = null; // r reads the item again, after the token is replaced in 1Password
     throw new Error("Jira refused the token (401). It may have expired.");
   }
-  if (r.status === 403) throw new Error(method === "GET" ? `Jira says this account has no access to board ${a.board} (403).` : path === "/rest/api/3/issue" ? "Jira says this account may not create issues in this project (403)." : "Jira says this account may not change this issue (403).");
+  if (r.status === 403) throw new Error(method === "GET" ? (path.startsWith("/rest/api/3/issue/") ? "Jira says this account has no access to this issue (403)." : `Jira says this account has no access to board ${a.board} (403).`) : path === "/rest/api/3/issue" ? "Jira says this account may not create issues in this project (403)." : "Jira says this account may not change this issue (403).");
   if (r.status === 429) throw new Error("Jira says too many requests: press r in a minute.");
   if (!r.ok) {
     const j = await r.json().catch(() => null);
@@ -53,6 +53,8 @@ async function call(a, method, path, params = {}, body) {
   return r.status === 204 ? null : r.json();
 }
 const get = (a, path, params) => call(a, "GET", path, params);
+// Once per Herdr run: a is the cached credentials.
+const myId = async (a) => (a.me ??= (await get(a, "/rest/api/3/myself")).accountId);
 
 // The enhanced board endpoint (the /rest/agile/1.0 one is deprecated) pages with nextPageToken.
 async function boardIssues(a) {
@@ -113,6 +115,18 @@ export async function jiraTransition(key, id) {
   await call(await issueAuth(key), "POST", `/rest/api/3/issue/${key}/transitions`, {}, { transition: { id } });
 }
 
+// Reads the assignee now, as the board may be old. Returns { note } when changed, { theirs } for a teammate's issue without take.
+export async function jiraAssign(key, take) {
+  const a = await issueAuth(key);
+  const [me, issue] = await Promise.all([myId(a), get(a, `/rest/api/3/issue/${key}`, { fields: "assignee" })]);
+  const now = issue.fields?.assignee;
+  const mine = now?.accountId === me;
+  if (now && !mine && !take) return { theirs: now.displayName ?? "a teammate" };
+  if (mine && take) return { note: `${key} assigned to you.` };
+  await call(a, "PUT", `/rest/api/3/issue/${key}/assignee`, {}, { accountId: mine ? null : me });
+  return { note: `${key} ${mine ? "unassigned" : "assigned to you"}.` };
+}
+
 // n on the Jira tab: a Task in the board's project, then a move to the chosen column.
 // column: { name, statuses: [id] }. Returns { key, url, note }: note says what went wrong after the create.
 export async function createJiraIssue({ project, title, description, me, column }) {
@@ -120,11 +134,10 @@ export async function createJiraIssue({ project, title, description, me, column 
   if (!cfg) throw new Error("There is no mh-jira in mh-state.json.");
   if (!validProject(project)) throw new Error(`${project} is not a Jira project key.`);
   const a = await credentials(cfg);
-  // Once per Herdr run: a is the cached credentials.
-  if (me) a.me ??= (await get(a, "/rest/api/3/myself")).accountId;
+  const mine = me ? await myId(a) : null;
   const fields = {
     project: { key: project }, issuetype: { name: "Task" }, summary: title,
-    assignee: me ? { accountId: a.me } : null,
+    assignee: mine ? { accountId: mine } : null,
     ...(description.trim() && { description: textToAdf(description) }),
     ...cfg.fields,
   };

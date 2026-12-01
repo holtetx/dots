@@ -2,7 +2,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView } from "gpui-base";
 import { props, closeOverlay, theme, shared } from "herdr";
 import { GH, FINAL, open, stateMarks } from "./github.js";
-import { ago, avatar, colorOf, epic, openStatus, pick, statusChip, statusLegend } from "./board.js";
+import { ago, avatar, colorOf, epic, openStatus, pick, statusChip, statusLegend, toggleAssign } from "./board.js";
 import { REVIEW_WORD, canCache, cacheImage, fetchPreview, loadAvatars, pruneCache } from "./preview-data.js";
 import { fetchJiraPreview } from "./jira-data.js";
 import { countLine } from "./checks-data.js";
@@ -80,6 +80,7 @@ function go(view, i) {
 function key(view, e, cx) {
   const m = e.modifiers;
   trackKey("mh-spaces.preview", e, false);
+  view.note = "";
   if (helpKey(view, e)) return true;
   const linked = view.blocks?.[view.at]?.preview;
   // ↵ previews a linked Jira issue, ^O goes back, as vim's jump list does.
@@ -99,6 +100,7 @@ function key(view, e, cx) {
   if (e.key === "r") return load(view, cx), true;
   const d = memory[view.url];
   if (e.key === "s" && d?.jira) return openStatus({ ...d, key: d.ref, url: view.url }, "preview.focus"), true;
+  if (e.key === "a" && d?.jira) return toggleAssign({ ...d, key: d.ref, url: view.url }, cx, (note) => (view.note = note)), true;
   return false;
 }
 
@@ -255,7 +257,7 @@ export function previewRender(view) {
         ...d.posts.map((p, i) => ({ url: p.url, el: post(p, i, view, t) })),
       ]
     : [];
-  const note = view.busy ? "loading" : view.error;
+  const note = view.busy ? "loading" : view.error || view.note;
   const footer = h_flex().flex_none().gap(12).items_center().text_size(11).text_color(t.dim)
     .child(div().flex_1().min_w(0).truncate().text_color(view.error ? t.blocked : t.dim).child(d ? note : ""))
     .child(div().flex_none().child("? keys · esc close"));
@@ -291,7 +293,7 @@ function helpPanel(d, t, dark) {
   const keys = [
     ["j k ↓ ↑", "move between blocks"], ["^D ^U", "3 blocks down, up"], ["g G", "top, end"],
     ...(d?.jira
-      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["⌃↵", "open the block in Jira"]]
+      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["a", "assign to me, or unassign"], ["⌃↵", "open the block in Jira"]]
       : [["⌃↵", "open the block on GitHub"]]),
     ["r", "refresh"], ["esc space", "close"],
   ];
