@@ -641,13 +641,22 @@ export const statusLegend = (t, dark) => [["To Do", "new", "not started"], ["In 
 // back: the shared key the status dialog sets when it closes, so the view under it takes the keyboard back.
 export const openStatus = (it, back) => openOverlay({ mod: "mh-spaces", kind: "dialog", width: 420, height: 440, props: { status: it.key, url: it.url, title: it.title ?? "", from: { id: it.statusId, name: it.status, category: it.statusCategory }, back } });
 
-// a: assign to me, or unassign when it is mine. say gets only an error. jira.moved reloads the board and the preview.
+// { key, at }: a teammate's issue that a second a within TAKE_MS takes.
+let taking = null;
+const TAKE_MS = 5000;
+
+// a: assign to me, or unassign when it is mine. say gets an error or the teammate guard. jira.moved reloads the board and the preview.
 export function toggleAssign(it, cx, say) {
-  track("mh-spaces.jira.assign", "key");
+  const take = taking?.key === it.key && Date.now() - taking.at < TAKE_MS;
+  taking = null;
+  track(take ? "mh-spaces.jira.assign-take" : "mh-spaces.jira.assign", "key");
   cx.spawn(async (cx) => {
     try {
-      const mine = await jiraAssign(it.key, it.assigneeId);
-      setShared("jira.moved", { key: it.key, url: it.url, note: `${it.key} ${mine ? "assigned to you" : "unassigned"}.`, at: Date.now() });
+      const r = await jiraAssign(it.key, take);
+      if (r.theirs) {
+        taking = { key: it.key, at: Date.now() };
+        say(`${it.key} is assigned to ${r.theirs}. Press a again to take it.`);
+      } else setShared("jira.moved", { key: it.key, url: it.url, note: `${it.key} ${r.done === "assigned" ? "assigned to you" : "unassigned"}.`, at: Date.now() });
     } catch (e) {
       say(String(e?.message ?? e));
     }
