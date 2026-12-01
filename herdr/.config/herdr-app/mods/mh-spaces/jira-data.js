@@ -53,6 +53,8 @@ async function call(a, method, path, params = {}, body) {
   return r.status === 204 ? null : r.json();
 }
 const get = (a, path, params) => call(a, "GET", path, params);
+// Once per Herdr run: a is the cached credentials.
+const myId = async (a) => (a.me ??= (await get(a, "/rest/api/3/myself")).accountId);
 
 // The enhanced board endpoint (the /rest/agile/1.0 one is deprecated) pages with nextPageToken.
 async function boardIssues(a) {
@@ -113,6 +115,15 @@ export async function jiraTransition(key, id) {
   await call(await issueAuth(key), "POST", `/rest/api/3/issue/${key}/transitions`, {}, { transition: { id } });
 }
 
+// a on a card or in its preview: assign the issue to me, or unassign it when it is mine. Returns true when it is mine now.
+export async function jiraAssign(key, assigneeId) {
+  const a = await issueAuth(key);
+  const me = await myId(a);
+  const mine = assigneeId === me;
+  await call(a, "PUT", `/rest/api/3/issue/${key}/assignee`, {}, { accountId: mine ? null : me });
+  return !mine;
+}
+
 // n on the Jira tab: a Task in the board's project, then a move to the chosen column.
 // column: { name, statuses: [id] }. Returns { key, url, note }: note says what went wrong after the create.
 export async function createJiraIssue({ project, title, description, me, column }) {
@@ -120,11 +131,10 @@ export async function createJiraIssue({ project, title, description, me, column 
   if (!cfg) throw new Error("There is no mh-jira in mh-state.json.");
   if (!validProject(project)) throw new Error(`${project} is not a Jira project key.`);
   const a = await credentials(cfg);
-  // Once per Herdr run: a is the cached credentials.
-  if (me) a.me ??= (await get(a, "/rest/api/3/myself")).accountId;
+  const mine = me ? await myId(a) : null;
   const fields = {
     project: { key: project }, issuetype: { name: "Task" }, summary: title,
-    assignee: me ? { accountId: a.me } : null,
+    assignee: mine ? { accountId: mine } : null,
     ...(description.trim() && { description: textToAdf(description) }),
     ...cfg.fields,
   };

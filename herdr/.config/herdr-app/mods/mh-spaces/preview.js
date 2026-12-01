@@ -2,7 +2,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView } from "gpui-base";
 import { props, closeOverlay, theme, shared } from "herdr";
 import { GH, FINAL, open, stateMarks } from "./github.js";
-import { ago, avatar, colorOf, epic, openStatus, pick, statusChip, statusLegend } from "./board.js";
+import { ago, avatar, colorOf, epic, openStatus, pick, statusChip, statusLegend, toggleAssign } from "./board.js";
 import { REVIEW_WORD, canCache, cacheImage, fetchPreview, loadAvatars, pruneCache } from "./preview-data.js";
 import { fetchJiraPreview } from "./jira-data.js";
 import { countLine } from "./checks-data.js";
@@ -99,6 +99,7 @@ function key(view, e, cx) {
   if (e.key === "r") return load(view, cx), true;
   const d = memory[view.url];
   if (e.key === "s" && d?.jira) return openStatus({ ...d, key: d.ref, url: view.url }, "preview.focus"), true;
+  if (e.key === "a" && d?.jira) return toggleAssign({ ...d, key: d.ref, url: view.url }, cx, (note, failed) => (failed ? (view.error = note) : (view.busy = true))), true;
   return false;
 }
 
@@ -291,7 +292,7 @@ function helpPanel(d, t, dark) {
   const keys = [
     ["j k ↓ ↑", "move between blocks"], ["^D ^U", "3 blocks down, up"], ["g G", "top, end"],
     ...(d?.jira
-      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["⌃↵", "open the block in Jira"]]
+      ? [["↵", "preview a linked issue"], ["^O", "back"], ["s", "change status"], ["a", "assign to me, or unassign"], ["⌃↵", "open the block in Jira"]]
       : [["⌃↵", "open the block on GitHub"]]),
     ["r", "refresh"], ["esc space", "close"],
   ];

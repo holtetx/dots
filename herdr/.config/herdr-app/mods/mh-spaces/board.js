@@ -3,10 +3,10 @@
 import { asks, foldStacks, stacked } from "./stack.js";
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
-import { props, closeOverlay, openOverlay, theme, shared, terminals } from "herdr";
+import { props, closeOverlay, openOverlay, theme, setShared, shared, terminals } from "herdr";
 import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
-import { fetchJira, jiraSettings } from "./jira-data.js";
+import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
 import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, foldKey, hue, initials } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
@@ -403,7 +403,7 @@ function key(view, e, cx) {
     else if (it) pickItem(view, it, cx);
     return true;
   }
-  if (view.model.tab.id === "jira" && jiraKey(view, e)) return true;
+  if (view.model.tab.id === "jira" && jiraKey(view, e, cx)) return true;
   if (m.control && !m.alt && !m.platform) {
     const half = Math.max(1, Math.floor((view.listHeight ?? 340) / 2 / ROW));
     const by = { d: half, u: half, j: 5, k: 5 }[e.key];
@@ -481,8 +481,8 @@ function jiraStep(view, by) {
   if (at >= 0) jiraGo(view, col, Math.max(0, Math.min(cols[col].items.length - 1, at + by)));
 }
 
-// hjkl, g G, ^D ^U ^J ^K, s, n and z on the Jira columns. Other keys go on to key().
-function jiraKey(view, e) {
+// hjkl, g G, ^D ^U ^J ^K, s, a, n and z on the Jira columns. Other keys go on to key().
+function jiraKey(view, e, cx) {
   const md = view.model;
   const m = e.modifiers;
   const plain = !m.control && !m.alt && !m.platform;
@@ -492,6 +492,7 @@ function jiraKey(view, e) {
   const side = plain && { h: -1, left: -1, l: 1, right: 1 }[e.key];
   if (side) return md.cols[md.col + side] && jiraGo(view, md.col + side, memory.sel.jira?.i ?? 0), true;
   if (plain && e.key === "s") return md.item && openStatus(md.item, "board.focus"), true;
+  if (plain && e.key === "a") return md.item && toggleAssign(md.item, cx, (note) => (view.note = note)), true;
   if (plain && e.key === "n") return openCreate(view, md), true;
   if (plain && e.key === "z") return toggleFold(col.name), (memory.sel.jira = { ...memory.sel.jira, col: col.name }), (view.reveal = true), true;
   const half = Math.max(1, Math.floor((view.listHeight ?? 400) / 2 / CARD));
@@ -639,6 +640,21 @@ export const statusLegend = (t, dark) => [["To Do", "new", "not started"], ["In 
 
 // back: the shared key the status dialog sets when it closes, so the view under it takes the keyboard back.
 export const openStatus = (it, back) => openOverlay({ mod: "mh-spaces", kind: "dialog", width: 420, height: 440, props: { status: it.key, url: it.url, title: it.title ?? "", from: { id: it.statusId, name: it.status, category: it.statusCategory }, back } });
+
+// a: assign to me, or unassign when it is mine. jira.moved reloads the board and the preview.
+export function toggleAssign(it, cx, say) {
+  track("mh-spaces.jira.assign", "key");
+  say(`${it.key}: asking Jira…`);
+  cx.spawn(async (cx) => {
+    try {
+      const mine = await jiraAssign(it.key, it.assigneeId);
+      setShared("jira.moved", { key: it.key, url: it.url, note: `${it.key} ${mine ? "assigned to you" : "unassigned"}.`, at: Date.now() });
+    } catch (e) {
+      say(String(e?.message ?? e), true);
+    }
+    cx.notify();
+  });
+}
 
 // n: the create dialog (create.js), the selected column chosen first.
 function openCreate(view, md) {
@@ -887,7 +903,7 @@ function helpPanel(tab, t, dark) {
     ["h j k l", "move; on a stack, l and h open and fold it"], ["^D ^U ^J ^K", "scroll"], ["g G", "first, last"], ["/", "search"],
     ...(tab.github
       ? [["space", "preview"], ["↵", "sessions"], ["⌃↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["b", "show or hide Dependabot"]]
-      : [["z", "fold or open a column"], ["s", "change status"], ["n", "new issue"], ["space", "preview"], ["↵", "open in Jira"]]),
+      : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["n", "new issue"], ["space", "preview"], ["↵", "open in Jira"]]),
     ["tab, 1-9", "next tab, a tab"], ["r", "refresh"], ["esc", "close"],
   ];
   const marks = tab.github

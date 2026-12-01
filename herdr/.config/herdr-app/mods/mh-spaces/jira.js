@@ -75,6 +75,7 @@ export function issueOf(n, site) {
     level: f.issuetype?.hierarchyLevel ?? 0,
     priority: f.priority?.name ?? "",
     assignee: f.assignee?.displayName ?? "",
+    assigneeId: f.assignee?.accountId ?? "",
     assigneeAvatar: avatarOf(f.assignee),
     parent: f.parent ? { key: f.parent.key, title: f.parent.fields?.summary ?? f.parent.key } : null,
     blockedBy: blockersOf(linksOf(f, site)),
