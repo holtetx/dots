@@ -19,8 +19,8 @@ const GH = {
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },
-  "jira-open": { icon: "mods/mh-spaces/ticket.svg", color: ["#1e66f5", "#89b4fa"], label: "Jira" },
-  "jira-done": { icon: "mods/mh-spaces/ticket-check.svg", color: PURPLE, label: "Jira, done" },
+  "jira-open": { icon: "mods/mh-spaces/jira.svg", color: ["#1e66f5", "#89b4fa"], label: "Jira" },
+  "jira-done": { icon: "mods/mh-spaces/jira.svg", color: PURPLE, label: "Jira, done" },
 };
 const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "jira-done"]);
 const FALLBACK = { pr: GH.open.icon, issue: GH["issue-open"].icon };
