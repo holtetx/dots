@@ -84,10 +84,10 @@ function collect(n, at, items) {
 }
 
 // What a URL nobody could answer for shows: its number, dimmed. A Jira issue: as the
-// board or the link dialog last saw it (shared("jira.items")), else its key.
+// board or the link dialog last saw it (shared("jira.issues")), else its key.
 export function unknown(url, at) {
   const key = jiraKeyOf(url);
-  if (key) return shared("jira.items")?.[url] ?? jiraItem(url, { key });
+  if (key) return shared("jira.issues")?.[url] ?? jiraItem(url, { key });
   const m = parseUrl(url);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "", state: "unknown", at, links: [] };
 }

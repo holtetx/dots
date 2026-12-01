@@ -124,9 +124,9 @@ function load(view, cx, key, stamp, work) {
     cx.notify();
     if (key === "jira" && memory.data.jira) {
       // Names Jira links in the sidebar and the tasks list.
-      const was = shared("jira.items") ?? {};
+      const was = shared("jira.issues") ?? {};
       const next = { ...was, ...Object.fromEntries(memory.data.jira.sections.flatMap((s) => s.items).map((i) => [i.url, jiraItem(i.url, i)])) };
-      if (JSON.stringify(next) !== JSON.stringify(was)) setShared("jira.items", next);
+      if (JSON.stringify(next) !== JSON.stringify(was)) setShared("jira.issues", next);
       await loadAvatars(memory.data.jira.sections.flatMap((s) => s.items.map((i) => i.assigneeAvatar)));
       cx.notify();
     }

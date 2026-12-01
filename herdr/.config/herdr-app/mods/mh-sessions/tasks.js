@@ -35,7 +35,7 @@ const keyOf = (s) => (s.machine ? `${s.machine}/${s.id}` : s.id);
 // its key, and what the board last saw of it.
 function guess(url) {
   const key = url.match(/^https:\/\/[a-z0-9-]+\.atlassian\.net\/browse\/([A-Z][A-Z0-9_]*-\d+)$/)?.[1];
-  if (key) return shared("jira.items")?.[url] ?? { kind: "jira", url, key, repo: "", title: "", state: "jira-open" };
+  if (key) return shared("jira.issues")?.[url] ?? { kind: "jira", url, key, repo: "", title: "", state: "jira-open" };
   const m = url.match(/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "" };
 }
@@ -147,7 +147,7 @@ function newRows(words) {
     (places[key] ?? []).flatMap((place) =>
       [false, true].map((own) => ({ kind: "new", key: `new:${key}:${place.machine ?? ""}:${place.path}:${own}`, repo: key, place, worktree: own, branch: start.branch, name: start.name, fresh: own && start.fresh })),
     ),
-  ).filter((r) => words.every((w) => `new session ${r.worktree ? "worktree" : "checkout"} ${r.repo} ${r.place.path} ${r.place.machine ?? ""} ${r.branch ?? ""}`.toLowerCase().includes(w)));
+  ).filter((r) => words.every((w) => `new session ${r.worktree ? "worktree" : "checkout"} ${r.repo} ${r.place.path} ${r.place.machine ?? ""} ${r.branch ?? r.name ?? ""}`.toLowerCase().includes(w)));
 }
 
 function hide() {

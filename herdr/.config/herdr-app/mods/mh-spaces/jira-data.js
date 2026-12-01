@@ -11,6 +11,9 @@ export const jiraSettings = () => {
 // { refs, p }: the item read, or being read, so a reopened board waits for the same op call.
 let auth = null;
 
+// The token is read or being read: asking Jira now opens no 1Password prompt.
+export const jiraUnlocked = () => Boolean(auth);
+
 function credentials(cfg) {
   const refs = JSON.stringify([cfg.account, cfg.vault, cfg.item]);
   if (auth?.refs !== refs) {

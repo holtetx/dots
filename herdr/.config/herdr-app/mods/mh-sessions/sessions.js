@@ -130,10 +130,17 @@ export async function startNew({ path, machine, worktree: own, name, branch, url
     cwd = `${path}/.claude/worktrees/${branch ? branch.replace(/[^\w.-]/g, "-") : name}`;
     // One that is there already (kept at the end of an earlier session) is used again.
     if ((await missing([cwd], on)).size) {
+      // git refuses a branch that another worktree, or the checkout itself, has.
+      const want = branch ?? (fresh ? name : null);
+      const list = want ? await git(["worktree", "list", "--porcelain"]) : null;
+      const there = list?.stdout.split("\n\n").find((b) => b.split("\n").includes(`branch refs/heads/${want}`))?.match(/^worktree (.+)$/m)?.[1];
+      if (there) return `${want} is checked out in ${tilde(there)}. Start the session there, or switch that checkout to another branch.`;
       if (branch) await git(["branch", "--track", branch, `origin/${branch}`]);
       if (fresh) {
         const f = await git(["fetch", "origin"]);
         if (f.code !== 0) return `Couldn't fetch origin: ${why(f)}`;
+        // A repo made with git init and git remote add has no origin/HEAD until this.
+        if ((await git(["rev-parse", "--verify", "--quiet", "origin/HEAD"])).code !== 0) await git(["remote", "set-head", "origin", "--auto"]);
       }
       const had = fresh && (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).code === 0;
       const add = fresh

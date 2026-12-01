@@ -8,7 +8,7 @@ import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
 import { GREEN, RED, jiraKeyOf } from "./jira.js";
-import { fetchJiraItem, jiraSettings } from "./jira-data.js";
+import { fetchJiraItem, jiraSettings, jiraUnlocked } from "./jira-data.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
 const agentOf = () => agents().find((a) => a.address === props()?.agent);
@@ -93,18 +93,18 @@ function save(view, target, change, cx) {
   });
 }
 
-// Jira issues the board hasn't named this run: their title and status, once per Herdr run
-// (again on the next open after a failure), into shared("jira.items"). Only with mh-jira (the work Mac).
+// Jira issues the board hasn't named this run: their title and status, one try per issue per
+// Herdr run, into shared("jira.issues"). Only with mh-jira (the work Mac). Opening the dialog
+// asks only once the token is read (no 1Password prompt); linking one may read it (prompt).
 const asked = new Set();
-function nameJira(urls, cx) {
-  const todo = [...new Set(urls)].filter((u) => jiraKeyOf(u) && !asked.has(u) && !shared("jira.items")?.[u]);
-  if (!todo.length || !jiraSettings()) return;
+function nameJira(urls, cx, prompt = false) {
+  const todo = [...new Set(urls)].filter((u) => jiraKeyOf(u) && !asked.has(u) && !shared("jira.issues")?.[u]);
+  if (!todo.length || !jiraSettings() || (!prompt && !jiraUnlocked())) return;
   todo.forEach((u) => asked.add(u));
   cx.spawn(async (cx) => {
     const got = await Promise.all(todo.map((u) => fetchJiraItem(u).catch(() => null)));
-    todo.forEach((u, i) => !got[i] && asked.delete(u));
     const found = got.filter(Boolean);
-    if (found.length) setShared("jira.items", { ...shared("jira.items"), ...Object.fromEntries(found.map((it) => [it.url, it])) });
+    if (found.length) setShared("jira.issues", { ...shared("jira.issues"), ...Object.fromEntries(found.map((it) => [it.url, it])) });
     cx.notify();
   });
 }
@@ -115,7 +115,7 @@ const without = (list, url) => list.filter((u) => u !== url);
 function link(view, it, cx) {
   if (!props()?.link) return;
   view.resolved[it.url] = it;
-  nameJira([it.url], cx);
+  nameJira([it.url], cx, true);
   save(view, targetOf(), (e) => ({ ...e, links: add(e.links, it.url) }), cx);
   view.input.set_value("");
 }
@@ -182,7 +182,7 @@ export function linkRender(view) {
   const id = props()?.link;
   const agent = props()?.agent ? agentOf() ?? { address: props().agent } : null;
   const gh = shared("github") ?? {};
-  const items = { ...view.resolved, ...(shared("jira.items") ?? {}), ...(gh.items ?? {}) };
+  const items = { ...view.resolved, ...(shared("jira.issues") ?? {}), ...(gh.items ?? {}) };
   const hidden = new Set(shared("github.hidden")?.[id] ?? []);
   const text = view.input.value().trim();
   const wanted = filter(text);

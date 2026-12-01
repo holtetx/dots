@@ -35,7 +35,7 @@ All `mh-state.json` keys, their shape and which Mac needs them: README.md in dot
 |---|---|---|
 | Spacing dialog settings | `mh-settings.json` (in dots) | `mods/mh-footer/settings.js`, synced with `shared()` |
 | Space colors, folded folders, board repos (`mh-board`) | `mh-state.json` (this Mac, not in dots) | same file. `new-window.sh` makes it. |
-| What the board last saw of each Jira issue (`url → { key, title, statusCategory }`), to name Jira links | `shared("jira.items")`, this run only | `mods/mh-spaces/board.js` |
+| What the board last saw of each Jira issue (`url → { key, title, statusCategory }`), to name Jira links | `shared("jira.issues")`, this run only | `mods/mh-spaces/board.js` |
 | Links added by hand | herdr-core doc `mh-links` | `mods/mh-spaces/docs.js`, `~/.claude/skills/herdr-link/herdr-link.mjs` |
 | Which Claude session had which links | herdr-core doc `mh-tasks`, shared as `shared("tasks.sessions")` | mh-spaces (`history.mjs` reads the transcripts) |
 | Watched PRs (`{ prs: { url: { seen?, snooze? } } }`) | herdr-core doc `mh-watch` on this Mac | `mods/mh-spaces/watch.js`. Other copies ask through `shared("watch.ask")`. |
