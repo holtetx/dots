@@ -644,8 +644,12 @@ export const openStatus = (it, back) => openOverlay({ mod: "mh-spaces", kind: "d
 // { key, at }: a teammate's issue that a second a within TAKE_MS takes.
 let taking = null;
 const TAKE_MS = 5000;
+// One assign at a time: two fast presses would both read the old assignee.
+let assigning = false;
 
 export function toggleAssign(it, cx, say) {
+  if (assigning) return;
+  assigning = true;
   const take = taking?.key === it.key && Date.now() - taking.at < TAKE_MS;
   taking = null;
   track("mh-spaces.jira.assign", "key");
@@ -659,6 +663,7 @@ export function toggleAssign(it, cx, say) {
     } catch (e) {
       say(String(e?.message ?? e));
     }
+    assigning = false;
     cx.notify();
   });
 }

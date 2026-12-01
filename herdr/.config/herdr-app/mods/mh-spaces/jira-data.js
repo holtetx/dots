@@ -43,7 +43,7 @@ async function call(a, method, path, params = {}, body) {
     auth = null; // r reads the item again, after the token is replaced in 1Password
     throw new Error("Jira refused the token (401). It may have expired.");
   }
-  if (r.status === 403) throw new Error(method === "GET" ? `Jira says this account has no access to board ${a.board} (403).` : path === "/rest/api/3/issue" ? "Jira says this account may not create issues in this project (403)." : "Jira says this account may not change this issue (403).");
+  if (r.status === 403) throw new Error(method === "GET" ? (path.startsWith("/rest/api/3/issue/") ? "Jira says this account has no access to this issue (403)." : `Jira says this account has no access to board ${a.board} (403).`) : path === "/rest/api/3/issue" ? "Jira says this account may not create issues in this project (403)." : "Jira says this account may not change this issue (403).");
   if (r.status === 429) throw new Error("Jira says too many requests: press r in a minute.");
   if (!r.ok) {
     const j = await r.json().catch(() => null);
@@ -122,6 +122,7 @@ export async function jiraAssign(key, take) {
   const now = issue.fields?.assignee;
   const mine = now?.accountId === me;
   if (now && !mine && !take) return { theirs: now.displayName ?? "a teammate" };
+  if (mine && take) return { note: `${key} assigned to you.` };
   await call(a, "PUT", `/rest/api/3/issue/${key}/assignee`, {}, { accountId: mine ? null : me });
   return { note: `${key} ${mine ? "unassigned" : "assigned to you"}.` };
 }
