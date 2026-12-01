@@ -1,16 +1,24 @@
 // Links a GitHub PR or issue URL, or a Jira issue URL, to the agent in this terminal (herdr-core doc `mh-links`, see mods/mh-spaces/docs.js). Outside Herdr it does nothing.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 
 // Only a GitHub PR or issue, or a Jira issue: the sidebar opens links with `open`, so nothing else may get in.
 const url = process.argv[2]?.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+(?=[/?#]|$)/)?.[0]
   ?? jiraUrl(process.argv[2]);
 // A Jira URL that names an issue (/browse/KEY, ?selectedIssue=KEY, /issues/KEY) as https://<site>/browse/KEY.
+// Only on the Mac with mh-jira in Herdr's mh-state.json (the work Mac).
 function jiraUrl(text) {
+  let state = {};
+  try {
+    state = JSON.parse(readFileSync(`${process.env.HERDR_APP_HOME || `${homedir()}/.config/herdr-app`}/mh-state.json`, "utf8"));
+  } catch {}
+  if (!state["mh-jira"]) return null;
   const m = String(text ?? "").trim().match(/^https:\/\/([a-z0-9-]+\.atlassian\.net)[^\s]*?(?:\/browse\/|[?&]selectedIssue=|\/issues\/)([A-Z][A-Z0-9_]*-\d+)(?=$|[/?&#])/);
   return m ? `https://${m[1]}/browse/${m[2]}` : null;
 }
 if (!url) {
-  console.error("usage: node herdr-link.mjs https://github.com/<owner>/<repo>/(pull|issues)/<number> | https://<site>.atlassian.net/browse/<KEY-1>");
+  console.error("usage: node herdr-link.mjs https://github.com/<owner>/<repo>/(pull|issues)/<number> | https://<site>.atlassian.net/browse/<KEY-1> (Jira: only with mh-jira in Herdr's mh-state.json)");
   process.exit(2);
 }
 const terminal = process.env.HC_TERMINAL_ID;

@@ -4,6 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, shared, setShared } from "herdr";
 import { BLUE, GRAY, GREEN, PURPLE, RED, YELLOW, jiraItem, jiraKeyOf, jiraUrlOf } from "./jira.js";
+import { jiraSettings } from "./jira-data.js";
 import { darkOf } from "./pixel.js";
 import { rollupState } from "./checks-data.js";
 import { track } from "./stats.js";
@@ -34,7 +35,7 @@ export const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "j
 export const stateMarks = (t) => [
   [["open", "draft", "queued", "merged", "closed"], "PR: open, draft, merge queued, merged, closed"],
   [["issue-open", "issue-done", "issue-skip"], "issue: open, closed, not planned"],
-  [["jira-open", "jira-done"], "Jira issue: open, done"],
+  ...(jiraSettings() ? [[["jira-open", "jira-done"], "Jira issue: open, done"]] : []),
 ].map(([states, text]) => [h_flex().gap(6).children(states.map((s) => svg(GH[s].icon).size(12).text_color(colorOf(GH[s], t)))), text]);
 export const CHECK_LOOK = {
   failed: { icon: "mods/mh-spaces/circle-x.svg", color: RED, label: "CI failed" },
@@ -180,11 +181,12 @@ export async function openPrs(repo) {
 export async function resolve(text, repo) {
   const s = text.trim();
   // A Jira issue is kept by its /browse/ URL, with no lookup here.
-  const jira = jiraUrlOf(s);
+  // Jira links only on the Mac with mh-jira (the work Mac).
+  const jira = jiraSettings() && jiraUrlOf(s);
   if (jira) return unknown(jira, Date.now());
   const m = s.match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:pull|issues)\/(\d+)/) ?? s.match(/^([\w.-]+)\/([\w.-]+)#(\d+)$/);
   const short = s.match(/^#?(\d+)$/);
-  if (!m && !(short && repo)) throw new Error(short ? "This space isn't in a GitHub repo: paste a URL or owner/repo#12." : "Paste a PR, issue or Jira URL, owner/repo#12 or #12.");
+  if (!m && !(short && repo)) throw new Error(short ? "This space isn't in a GitHub repo: paste a URL or owner/repo#12." : `Paste a PR${jiraSettings() ? ", issue or Jira" : " or issue"} URL, owner/repo#12 or #12.`);
   const [owner, name, number] = m ? m.slice(1) : [...repo.split("/"), short[1]];
   const data = await graphql(`r: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issueOrPullRequest(number: ${Number(number)}) { ${NODE} } }`);
   const n = data?.r?.issueOrPullRequest;

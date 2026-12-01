@@ -27,7 +27,7 @@ export function linkInit(view, cx) {
   view.childOf = [];
   view.scroll = ScrollHandle.new();
   view.handle = cx.focus_handle();
-  view.input = InputState.new({ placeholder: "Filter open PRs, or paste a PR, issue or Jira URL, owner/repo#12 or #12" });
+  view.input = InputState.new({ placeholder: `Filter open PRs, or paste a PR${jiraSettings() ? ", issue or Jira" : " or issue"} URL, owner/repo#12 or #12` });
   view.input.on("change", (_e, cx) => { view.error = ""; view.at = 0; cx.notify(); });
   view.input.on("submit", (e, cx) => { trackSubmit("mh-spaces.link", e); enter(view, cx); });
   view.input.focus();

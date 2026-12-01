@@ -84,7 +84,7 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 
 ## PR badges
 
-A link is a GitHub PR or issue, or a Jira issue (`https://<site>.atlassian.net/browse/KEY-1`). Its badge is the Jira mark (`jira.svg`, from Simple Icons), blue while open, purple when done. Its title and status come from the board's Jira tab, else the link dialog asks Jira once per Herdr run for those it shows (`fetchJiraItem` in `jira-data.js`). It comes from the board (`↵` on a card) or by hand (link dialog, herdr-link: any Jira URL that names an issue, such as a board URL with `?selectedIssue=`, is kept as its `/browse/` URL); not from transcripts. A session with a Jira link that opens a PR has both.
+A link is a GitHub PR or issue, or, on the Mac with `mh-jira` (the work Mac), a Jira issue (`https://<site>.atlassian.net/browse/KEY-1`). Without `mh-jira` the link dialog and herdr-link take no Jira URL, and the `?` legend leaves Jira out. Its badge is the Jira mark (`jira.svg`, from Simple Icons), blue while open, purple when done. Its title and status come from the board's Jira tab, else the link dialog asks Jira once per Herdr run for those it shows (`fetchJiraItem` in `jira-data.js`). It comes from the board (`↵` on a card) or by hand (link dialog, herdr-link: any Jira URL that names an issue, such as a board URL with `?selectedIssue=`, is kept as its `/browse/` URL); not from transcripts. A session with a Jira link that opens a PR has both.
 
 A badge on a space comes from a `pr-link` line in the session's transcript (Claude Code writes it when it opens a PR) or from herdr-link. A URL typed in a prompt reaches only the tasks list (`ctrl-a t`). Both need the `claude.session` label.
 
