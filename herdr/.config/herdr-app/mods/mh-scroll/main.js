@@ -84,7 +84,7 @@ export default class Scroll extends View {
       .text_size(12)
       .child(chip("SCROLL", t.accent))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted)
-        .child(this.terminal ? "? keys · q quit" : "No terminal in focus · q quit"))
+        .child(this.terminal ? "^D ^U page · g G top, end · ? keys · q quit" : "No terminal in focus · q quit"))
       .when(Boolean(this.help), (el) => el.child(keyPanel(t, [["KEYS", [
         ["j k ↓↑", "a line down, up; ^E ^Y ^N ^P too"], ["^D ^U", "half a page down, up; pgdn pgup too"],
         ["^F ^B", "a page down, up; space b too"], ["g G", "top, bottom; home end too"], ["q esc", "back to the bottom and quit"],

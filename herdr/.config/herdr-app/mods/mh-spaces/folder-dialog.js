@@ -182,7 +182,7 @@ export function folderRender(view) {
         ask({ op: "delete", id: view.id });
         closeOverlay(props().overlay);
       })))
-      .child(div().flex_1().min_w(0).truncate().text_right().text_size(11).text_color(t.dim).child("? keys · esc close"))
+      .child(div().flex_1().min_w(0).truncate().text_right().text_size(11).text_color(t.dim).child("↵ save · ? keys · esc close"))
       .child(action(t, "folder-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
       .child(action(t, "folder-save", view.busy ? "Saving…" : "Save", true, (_e, cx) => save(view, cx))))
     .when(Boolean(view.help), (el) => el.child(keyPanel(t, [["KEYS", [

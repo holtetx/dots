@@ -258,7 +258,7 @@ export function prRender(view) {
       .child(div().font_semibold().child("PR"))
       .child(div().flex_1())
       .when(Boolean(d?.checks), (el) => el.child(div().truncate().child(countLine(d.checks) || "no checks")))
-      .when(hasKeys, (el) => el.child(div().flex_none().pl(4).child("· ? keys"))))
+      .when(hasKeys, (el) => el.child(div().flex_none().pl(4).child("· f fix · ↵ log · w watch · ? keys"))))
     .when(!url, (el) => el.child(note("No PR for this space.")))
     .when(Boolean(url), (el) => el
       .child(h_flex().flex_none().px(16).pb(6).gap(8).items_center()

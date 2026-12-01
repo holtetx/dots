@@ -172,7 +172,7 @@ export default class Panes extends View {
       .child(div().font_semibold().text_color(t.foreground).child("MOVE PANE TO SPACE"))
       .child(frame(Input.new(this.input), t.accent, t.background).flex_none().h(32).px(10).items_center().text_color(t.foreground))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().children(choices.map(row)))
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child(this.busy ? "moving…" : "? keys · esc close"))
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child(this.busy ? "moving…" : "↵ move here · ? keys · esc close"))
       .when(Boolean(this.help), (el) => el.child(keyPanel(t, [
         ["KEYS", [["type", "filter, or name a new space"], ["↓↑ ^J ^K ^N ^P", "move"], ["↵", "move the pane there"], ["esc", "close"]]],
         ["MARKS", [[avatar({ id: "", name: "Space" }), "a space on the pane's machine"], [div().w(16).text_color(t.dim).child("+"), "a new space"]]],

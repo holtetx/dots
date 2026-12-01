@@ -282,7 +282,7 @@ export default class Picker extends View {
             }))
           .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
       )
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("? keys · esc close"))
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("↵ go · ^D close tab · ? keys · esc close"))
       .when(Boolean(this.help), (el) => el.child(this.helpPanel(t)));
   }
 

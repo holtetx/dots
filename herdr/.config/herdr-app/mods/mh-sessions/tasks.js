@@ -357,6 +357,6 @@ export function taskRender(view, t) {
         .when(empty, (el) => el.child(div().p(10).text_color(t.dim).child(none ? "No linked tasks yet. Link a PR or issue to an agent with ctrl-a g, or to its space with ctrl-a G." : "No matching tasks."))),
     )
     .when(Boolean(view.error), (el) => el.child(div().text_color(t.blocked).child(view.error)))
-    .child(h_flex().justify_end().text_size(11).text_color(t.dim).child([hintOf(view, selected), "? keys", "esc close"].filter(Boolean).join(" · ")))
+    .child(h_flex().justify_end().text_size(11).text_color(t.dim).child([hintOf(view, selected) || "⌃space preview", "? keys", "esc close"].filter(Boolean).join(" · ")))
     .when(Boolean(view.help), (el) => el.child(helpPanel(t, dark, only)));
 }

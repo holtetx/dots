@@ -872,7 +872,7 @@ export function boardRender(view) {
   ].filter(Boolean);
   const hint = view.picker || view.help ? "" : view.searching
     ? ["↓↑ ^J ^K move", "↵ keep filter", "esc clear"].join(" · ")
-    : ["? keys", view.text ? "esc clear search" : "esc close"].join(" · ");
+    : [...(tab.github ? ["space preview", "↵ sessions", "w watch", "/ search"] : ["space preview", "s status", "a assign", "n new"]), "? keys", view.text ? "esc clear search" : "esc close"].join(" · ");
   return v_flex()
     .id("board")
     .relative()
