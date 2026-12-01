@@ -8,7 +8,7 @@ import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
-import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials } from "./jira.js";
+import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraKeyOf } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey } from "./stats.js";
 import { toggleWatch, watchButton } from "./watch.js";
@@ -34,7 +34,7 @@ export const ago = (ms) => {
   const d = (Date.now() - ms) / 1000;
   return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h` : d < 86400 * 60 ? `${Math.round(d / 86400)}d` : `${Math.round(d / 86400 / 30)}mo`;
 };
-const kindOf = (url, items) => items[url]?.kind ?? (/\/issues\/\d+/.test(url) ? "issue" : "pr");
+const kindOf = (url, items) => items[url]?.kind ?? (jiraKeyOf(url) ? "jira" : /\/issues\/\d+/.test(url) ? "issue" : "pr");
 const refOf = (it) => it.key ?? `${it.repo.split("/").pop()}#${it.number ?? "?"}`;
 
 // Each tab: its items, how a row looks, and its texts. Rows are hoisted functions further down.
@@ -504,12 +504,17 @@ function jiraKey(view, e, cx) {
   return true;
 }
 
-function counts(url, view, t, comments) {
+// What you have on an item: "2 sessions", "1 linked PR", ... (the blue dot's tooltip).
+function yoursOf(url, view) {
   const { graph, items } = view.model;
-  const k = { pr: 0, issue: 0 };
+  const k = { pr: 0, issue: 0, jira: 0 };
   for (const u of graph.links.get(url)?.keys() ?? []) k[kindOf(u, items)]++;
   const sessions = graph.sessions.get(url) ?? 0;
-  const yours = [[sessions, "session"], [k.pr, "linked PR"], [k.issue, "linked issue"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
+  return [[sessions, "session"], [k.pr, "linked PR"], [k.issue, "linked issue"], [k.jira, "linked Jira issue"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
+}
+
+function counts(url, view, t, comments) {
+  const yours = yoursOf(url, view);
   return h_flex().flex_none().gap(8).items_center().text_size(11).text_color(t.dim)
     .when(comments !== undefined, (el) => el.child(h_flex().w(32).flex_none().gap(3).items_center().opacity(0.7)
       .when(comments > 0, (c) => c.child(svg("mods/mh-spaces/comment.svg").size(11)).child(String(comments)))))
@@ -714,6 +719,7 @@ function jiraCard(view, it, col, i, on, t, dark) {
       .child(div().text_color(t.border).child("·"))
       .child(div().child(it.priority))
       .child(div().flex_1())
+      .map((el) => { const yours = yoursOf(it.url, view); return yours.length ? el.child(div().id(`js-${it.key}`).size(6).flex_none().rounded_full().bg(t.accent).tooltip(yours.join(" · "))) : el; })
       .child(avatar(it.assignee, t, 20, it.assigneeAvatar).id(`ja-${it.key}`).tooltip(it.assignee || "unassigned")));
 }
 
@@ -938,6 +944,7 @@ function helpPanel(tab, t, dark) {
       [div().w(3).h(12).rounded(2).bg(pick(RED, dark)), "left edge: priority"],
       [div().size(8).rounded(2).bg(pick(BLUE, dark)), "issue type"],
       [chip("blocked", pick(RED, dark)), "an open issue blocks it"],
+      [div().size(6).rounded_full().bg(t.accent), "you have Claude sessions or links on it"],
     ];
   return keyPanel(t, [["KEYS", keys], ["MARKS", marks]]);
 }
