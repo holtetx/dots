@@ -3,11 +3,12 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, spaces, panes, agents, terminals, exec, shared, setShared } from "herdr";
-import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks } from "./github.js";
+import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks, unknown } from "./github.js";
 import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { GREEN, RED } from "./jira.js";
+import { GREEN, RED, jiraKeyOf } from "./jira.js";
+import { fetchJiraItem, jiraSettings, jiraUnlocked } from "./jira-data.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
 const agentOf = () => agents().find((a) => a.address === props()?.agent);
@@ -26,12 +27,14 @@ export function linkInit(view, cx) {
   view.childOf = [];
   view.scroll = ScrollHandle.new();
   view.handle = cx.focus_handle();
-  view.input = InputState.new({ placeholder: "Filter open PRs, or paste a PR or issue URL, owner/repo#12 or #12" });
+  view.input = InputState.new({ placeholder: `Filter open PRs, or paste a PR${jiraSettings() ? ", issue or Jira" : " or issue"} URL, owner/repo#12 or #12` });
   view.input.on("change", (_e, cx) => { view.error = ""; view.at = 0; cx.notify(); });
   view.input.on("submit", (e, cx) => { trackSubmit("mh-spaces.link", e); enter(view, cx); });
   view.input.focus();
   const s = spaceOf();
   if (!s) return;
+  const mates = agents().filter((a) => a.space === s.id);
+  nameJira([...(shared("github.links")?.[s.id] ?? []), ...mates.flatMap((a) => [...(shared("github.agent-links")?.[a.address] ?? []), ...(shared("github")?.agents?.[a.address] ?? [])])], cx);
   // The latest from its machine, once the sidebar has moved this screen's own links there.
   const [on] = split(s.id);
   if ((shared("github.links.moved") ?? []).includes(on ?? "")) {
@@ -90,12 +93,29 @@ function save(view, target, change, cx) {
   });
 }
 
+// Jira issues the board hasn't named this run: their title and status, one try per issue per
+// Herdr run, into shared("jira.issues"). Only with mh-jira (the work Mac). Opening the dialog
+// asks only once the token is read (no 1Password prompt); linking one may read it (prompt).
+const asked = new Set();
+function nameJira(urls, cx, prompt = false) {
+  const todo = [...new Set(urls)].filter((u) => jiraKeyOf(u) && !asked.has(u) && !shared("jira.issues")?.[u]);
+  if (!todo.length || !jiraSettings() || (!prompt && !jiraUnlocked())) return;
+  todo.forEach((u) => asked.add(u));
+  cx.spawn(async (cx) => {
+    const got = await Promise.all(todo.map((u) => fetchJiraItem(u).catch(() => null)));
+    const found = got.filter(Boolean);
+    if (found.length) setShared("jira.issues", { ...shared("jira.issues"), ...Object.fromEntries(found.map((it) => [it.url, it])) });
+    cx.notify();
+  });
+}
+
 const add = (list, url) => (list.includes(url) ? list : [...list, url]);
 const without = (list, url) => list.filter((u) => u !== url);
 
 function link(view, it, cx) {
   if (!props()?.link) return;
   view.resolved[it.url] = it;
+  nameJira([it.url], cx, true);
   save(view, targetOf(), (e) => ({ ...e, links: add(e.links, it.url) }), cx);
   view.input.set_value("");
 }
@@ -134,7 +154,7 @@ function drop(view, id, r, cx) {
   if (sids.length) forgetHistory(split(id)[0], sids, r.url).catch(() => null);
 }
 
-const REFERENCE = /github\.com\/|^[\w.-]+\/[\w.-]+#\d+$/;
+const REFERENCE = /github\.com\/|\.atlassian\.net\/|^[\w.-]+\/[\w.-]+#\d+$/;
 const via = (it) => `#${it?.number ?? "?"}`;
 
 // What's typed: nothing (everything), a number (that one), a reference elsewhere
@@ -149,6 +169,12 @@ function filter(text) {
   return (it, url) => words.every((w) => `#${it?.number ?? ""} ${it?.title ?? ""} ${it?.branch ?? ""} ${it?.author ?? ""} ${url}`.toLowerCase().includes(w));
 }
 
+// The board's Jira tab names a Jira issue; until it has shown this run, the key is all there is.
+const titleOf = (url, items) => {
+  const it = items[url] ?? unknown(url, 0);
+  return it.title || (it.kind === "jira" ? "Jira issue" : url.replace(/^https:\/\/(github\.com\/)?/, ""));
+};
+
 export function linkRender(view) {
   const t = theme();
   const dark = darkOf(t);
@@ -156,7 +182,7 @@ export function linkRender(view) {
   const id = props()?.link;
   const agent = props()?.agent ? agentOf() ?? { address: props().agent } : null;
   const gh = shared("github") ?? {};
-  const items = { ...view.resolved, ...(gh.items ?? {}) };
+  const items = { ...view.resolved, ...(shared("jira.issues") ?? {}), ...(gh.items ?? {}) };
   const hidden = new Set(shared("github.hidden")?.[id] ?? []);
   const text = view.input.value().trim();
   const wanted = filter(text);
@@ -203,8 +229,8 @@ export function linkRender(view) {
   const linkedRow = (r, i) => base(r, i)
     .when(r.hidden, (el) => el.opacity(0.5))
     .on_click((_e, cx) => { track("mh-spaces.link.open-click", "click"); open(r.url, cx); })
-    .child(div().w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`)))
-    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(items[r.url]?.title || r.url.replace(/^https:\/\/(github\.com\/)?/, "")))
+    .child(div().min_w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`)))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(titleOf(r.url, items)))
     .child(div().flex_none().max_w(160).truncate().text_size(11).text_color(t.dim).child(r.hidden ? `hidden · ${r.from}` : r.from))
     .child(div().id(`drop-${r.url}`).flex_none().p(2).rounded(6).text_color(t.dim)
       .hover((el) => el.bg(t.selected).text_color(t.foreground))

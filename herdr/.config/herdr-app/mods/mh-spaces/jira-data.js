@@ -1,7 +1,7 @@
 // The Jira tab's data: one board, the previewed issue, status moves and new issues (AGENTS.local.md, "Jira tab on the board").
 
 import { exec, shared } from "herdr";
-import { adfBlocks, adfToMd, avatarOf, byColumn, columnsOf, issueOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
+import { adfBlocks, adfToMd, avatarOf, byColumn, columnsOf, issueOf, jiraItem, jiraKeyOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
 
 export const jiraSettings = () => {
   const s = shared("mh-jira");
@@ -10,6 +10,9 @@ export const jiraSettings = () => {
 
 // { refs, p }: the item read, or being read, so a reopened board waits for the same op call.
 let auth = null;
+
+// The token is read or being read: asking Jira now opens no 1Password prompt.
+export const jiraUnlocked = () => Boolean(auth);
 
 function credentials(cfg) {
   const refs = JSON.stringify([cfg.account, cfg.vault, cfg.item]);
@@ -102,6 +105,16 @@ export async function fetchJiraPreview(key) {
     body: adfBlocks(f.description, url).map((md) => ({ md })),
     posts: (f.comment?.comments ?? []).map((c) => ({ who: c.author?.displayName ?? "someone", avatar: avatarOf(c.author), at: Date.parse(c.created) || 0, url: `${url}?focusedCommentId=${c.id}`, parts: [{ md: adfToMd(c.body, url) }] })),
   };
+}
+
+// The link dialog: a linked issue's title and status, when the board hasn't shown it this
+// run. null for an issue on another site.
+export async function fetchJiraItem(url) {
+  const key = jiraKeyOf(url);
+  const a = await issueAuth(key);
+  if (url !== `https://${a.site}/browse/${key}`) return null;
+  const f = (await get(a, `/rest/api/3/issue/${key}`, { fields: "summary,status" })).fields ?? {};
+  return jiraItem(url, { key, title: f.summary, statusCategory: f.status?.statusCategory?.key });
 }
 
 // s on a card: the moves Jira's workflow allows from the issue's status now.

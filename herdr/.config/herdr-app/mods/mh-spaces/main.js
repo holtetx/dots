@@ -21,6 +21,7 @@ import { barInit, barRender } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { telling } from "./title.js";
+import { CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
 
@@ -58,7 +59,6 @@ const BACKFILL = 15 * 60000;
 const BOARD_REPOS = 10 * 60000;
 // mh-spacing's Sidebar tab keeps what differs from these.
 const PREF_DEFAULTS = { icon: "shown" };
-const CLAUDE = "#D97757";
 const pref = (key) => shared("mh-spaces")?.[key] ?? PREF_DEFAULTS[key];
 const machineOf = (id) => (id.includes("/") ? id.split("/")[0] : null);
 

@@ -1,4 +1,4 @@
-// The tasks list (ctrl-a t): PRs and issues Claude sessions had linked, each with those sessions under it.
+// The tasks list (ctrl-a t): PRs, issues and Jira issues Claude sessions had linked, each with those sessions under it.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -9,7 +9,7 @@ import { track, trackKey, trackSubmit } from "./stats.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 // Catppuccin [Latte, Mocha] pairs, as in mh-spaces/jira.js.
-const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"];
+const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"], BLUE = ["#1e66f5", "#89b4fa"];
 const GH = {
   open: { icon: "mods/mh-spaces/git-pull-request.svg", color: GREEN, label: "Open" },
   draft: { icon: "mods/mh-spaces/git-pull-request-draft.svg", color: GRAY, label: "Draft" },
@@ -19,8 +19,10 @@ const GH = {
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },
+  "jira-open": { icon: "mods/mh-spaces/jira.svg", color: BLUE, label: "Jira" },
+  "jira-done": { icon: "mods/mh-spaces/jira.svg", color: PURPLE, label: "Jira, done" },
 };
-const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip"]);
+const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "jira-done"]);
 const FALLBACK = { pr: GH.open.icon, issue: GH["issue-open"].icon };
 
 const idleDot = (t) => div().size(6).rounded_full().bg(t.dim);
@@ -29,13 +31,16 @@ const stateIcons = (dark, ...states) => h_flex().gap(6).items_center().children(
 const machineOf = (id) => (id.includes("/") ? id.split("/")[0] : null);
 const keyOf = (s) => (s.machine ? `${s.machine}/${s.id}` : s.id);
 
-// What a URL mh-spaces hasn't looked up shows: its kind, repo and number.
+// What a URL mh-spaces hasn't looked up shows: its kind, repo and number; a Jira issue
+// its key, and what the board last saw of it.
 function guess(url) {
+  const key = url.match(/^https:\/\/[a-z0-9-]+\.atlassian\.net\/browse\/([A-Z][A-Z0-9_]*-\d+)$/)?.[1];
+  if (key) return shared("jira.issues")?.[url] ?? { kind: "jira", url, key, repo: "", title: "", state: "jira-open" };
   const m = url.match(/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "" };
 }
 
-const refOf = (it) => `${it.repo.split("/").pop()}#${it.number ?? "?"}`;
+const refOf = (it) => (it.kind === "jira" ? it.key : `${it.repo.split("/").pop()}#${it.number ?? "?"}`);
 
 // Every session with links: those mh-tasks kept, and the running ones as they are now.
 function sessionsNow() {
@@ -140,9 +145,9 @@ function newRows(words) {
   const places = shared("board.places") ?? {};
   return start.repos.map((r) => r.toLowerCase()).flatMap((key) =>
     (places[key] ?? []).flatMap((place) =>
-      [false, true].map((own) => ({ kind: "new", key: `new:${key}:${place.machine ?? ""}:${place.path}:${own}`, repo: key, place, worktree: own, branch: start.branch, name: start.name })),
+      [false, true].map((own) => ({ kind: "new", key: `new:${key}:${place.machine ?? ""}:${place.path}:${own}`, repo: key, place, worktree: own, branch: start.branch, name: start.name, fresh: own && start.fresh })),
     ),
-  ).filter((r) => words.every((w) => `new session ${r.worktree ? "worktree" : "checkout"} ${r.repo} ${r.place.path} ${r.place.machine ?? ""} ${r.branch ?? ""}`.toLowerCase().includes(w)));
+  ).filter((r) => words.every((w) => `new session ${r.worktree ? "worktree" : "checkout"} ${r.repo} ${r.place.path} ${r.place.machine ?? ""} ${r.branch ?? r.name ?? ""}`.toLowerCase().includes(w)));
 }
 
 function hide() {
@@ -172,7 +177,7 @@ function start(view, s, work, cx) {
 // copies one from another machine here first; here: in its repo when its folder is gone.
 function go(view, row, cx, here = false, bringIt = false) {
   if (!row) return;
-  if (row.kind === "new") return start(view, { id: row.key }, () => startNew({ path: row.place.path, machine: row.place.machine, worktree: row.worktree, name: row.name, branch: row.branch, url: props().url }), cx);
+  if (row.kind === "new") return start(view, { id: row.key }, () => startNew({ path: row.place.path, machine: row.place.machine, worktree: row.worktree, name: row.name, branch: row.branch, fresh: row.fresh, url: props().url }), cx);
   if (row.kind === "task") {
     hide();
     // Only https: `open` runs files and apps too.
@@ -269,7 +274,7 @@ export function taskRender(view, t) {
     const where = view.busy === r.key ? "starting…" : `${r.place.machine ? `${r.place.machine} · ` : ""}${label(r.worktree ? `${r.place.path}/.claude/worktrees/${r.name}` : r.place.path)}`;
     return line(r.key, i, row)
       .child(h_flex().w(14).flex_none().justify_center().child(svg(ICON("plus")).size(12).text_color(t.dim)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(`New session${r.worktree ? " in a new worktree" : ""}${r.branch ? ` on ${r.branch}` : ""}`))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(`New session${r.worktree ? " in a new worktree" : ""}${r.branch || r.fresh ? ` on ${r.branch ?? r.name}` : ""}`))
       .child(div().flex_none().max_w(260).truncate().text_size(11.5).text_color(t.dim).child(where))
       .child(h_flex().flex_none().w(60).justify_end().text_size(11).text_color(t.dim).child(r.worktree ? "worktree" : "checkout"));
   };

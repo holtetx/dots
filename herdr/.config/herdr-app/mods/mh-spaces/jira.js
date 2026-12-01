@@ -9,6 +9,8 @@ export const validProject = (p) => /^[A-Z][A-Z0-9_]*$/.test(p ?? "");
 export const RED = ["#d20f39", "#f38ba8"], GREEN = ["#40a02b", "#a6e3a1"], BLUE = ["#1e66f5", "#89b4fa"], YELLOW = ["#df8e1d", "#f9e2af"];
 export const PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"];
 export const ORANGE = ["#fe640b", "#fab387"];
+// Claude's own orange: its agents in the sidebar, and the dot for your sessions on the board.
+export const CLAUDE = "#D97757";
 export const PRIORITY_COLOR = { Highest: RED, High: RED, Medium: ORANGE, Low: GREEN, Lowest: BLUE };
 // A color per name (an epic, a person), from the theme so it follows light and dark.
 export const hue = (text, t) => [t.ansi3, t.ansi4, t.ansi5, t.ansi6, t.ansi2, t.ansi1][[...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % 6];
@@ -98,6 +100,29 @@ export const textToAdf = (text) => ({
 });
 
 export const validKey = (k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k ?? "");
+
+// The key of a Jira issue URL (https://<site>/browse/KEY-1), else null.
+export function jiraKeyOf(url) {
+  const m = String(url ?? "").match(/^https:\/\/([^/]+)\/browse\/([^/?#]+)$/);
+  return m && validSite(m[1]) && validKey(m[2]) ? m[2] : null;
+}
+
+// A Jira URL that names an issue (/browse/KEY, ?selectedIssue=KEY, /issues/KEY) as
+// https://<site>/browse/KEY, else null.
+export function jiraUrlOf(text) {
+  const m = String(text ?? "").trim().match(/^https:\/\/([^/?#]+)[^\s]*?(?:\/browse\/|[?&]selectedIssue=|\/issues\/)([A-Z][A-Z0-9_]*-\d+)(?=$|[/?&#])/);
+  return m && validSite(m[1]) ? `https://${m[1]}/browse/${m[2]}` : null;
+}
+
+// A Jira issue as a link item, as the sidebar, the link dialog and the tasks list show it.
+export const jiraItem = (url, { key, title = "", statusCategory = "" }) =>
+  ({ kind: "jira", url, key, repo: "", number: null, title, state: statusCategory === "done" ? "jira-done" : "jira-open", links: [] });
+
+// A new branch for an issue: "ETU-12-short-title".
+export function branchOf(key, title) {
+  const slug = String(title ?? "").toLowerCase().replace(/æ/g, "ae").replace(/[øö]/g, "o").replace(/[åä]/g, "a").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");
+  return slug ? `${key}-${slug}` : key;
+}
 
 // Jira's rich text (ADF) as markdown. `url` is where media opens: the API gives no address for it.
 export const adfToMd = (doc, url) => adfBlocks(doc, url).join("\n\n");

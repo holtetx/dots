@@ -2,7 +2,7 @@
 // the Spaces view (main.js), which keeps the state they read and write.
 
 import { shared, setShared, window, notify } from "herdr";
-import { FINAL, fetchGitHub, fetchUnread } from "./github.js";
+import { FINAL, fetchGitHub, fetchUnread, isGitHub } from "./github.js";
 
 // GitHub is asked again this often while the window is in front: open PRs and
 // issues and branches' PRs, then merged and closed ones; after a failure, not before.
@@ -16,7 +16,7 @@ export function githubDue(view, now, sp, ps, cx) {
   const active = window().active;
   const old = (at, final) => active && now - (at ?? 0) > (final ? GH_FINAL : GH_OPEN);
   const urls = [...new Set([...Object.values(shared("github.links") ?? {}).flat(), ...Object.values(shared("github.agent-links") ?? {}).flat(), ...Object.values(view.agentLinks).flat(), ...view.historyLinks()])]
-    .filter((u) => (!view.items[u]?.links || view.stale.has(u) || old(view.items[u].at, FINAL.has(view.items[u].state))));
+    .filter((u) => isGitHub(u) && (!view.items[u]?.links || view.stale.has(u) || old(view.items[u].at, FINAL.has(view.items[u].state))));
   const keys = [...new Set(sp.map((s) => view.branchKey(s, ps)).filter(Boolean))].filter((k) => !view.branchPrs[k] || old(view.branchPrs[k].at, false));
   if (!urls.length && !keys.length) return;
   view.fetching = true;

@@ -114,7 +114,8 @@ export async function resume(rec, here = false) {
 // first, then taken over by Claude with --worktree. Moved to `branch` (a PR's) first when
 // there's one. The spaces sidebar links it to `url` once it runs (shared("board.link.ask")).
 // "" or what went wrong.
-export async function startNew({ path, machine, worktree: own, name, branch, url }) {
+// fresh: a new branch `name` from origin/HEAD for the worktree (a Jira issue), else Claude's own.
+export async function startNew({ path, machine, worktree: own, name, branch, url, fresh }) {
   const on = machine ?? null;
   if ((await missing([path], on)).size) return `${tilde(path)} isn't there${on ? ` on ${on}` : ""}.`;
   const why = (r) => (r.stderr || r.stdout || "").trim().split("\n").pop() || `exit ${r.code}`;
@@ -129,8 +130,23 @@ export async function startNew({ path, machine, worktree: own, name, branch, url
     cwd = `${path}/.claude/worktrees/${branch ? branch.replace(/[^\w.-]/g, "-") : name}`;
     // One that is there already (kept at the end of an earlier session) is used again.
     if ((await missing([cwd], on)).size) {
+      // git refuses a branch that another worktree, or the checkout itself, has.
+      const want = branch ?? (fresh ? name : null);
+      const list = want ? await git(["worktree", "list", "--porcelain"]) : null;
+      const there = list?.stdout.split("\n\n").find((b) => b.split("\n").includes(`branch refs/heads/${want}`))?.match(/^worktree (.+)$/m)?.[1];
+      if (there) return `${want} is checked out in ${tilde(there)}. Start the session there, or switch that checkout to another branch.`;
       if (branch) await git(["branch", "--track", branch, `origin/${branch}`]);
-      const r = await git(branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd]);
+      if (fresh) {
+        const f = await git(["fetch", "origin"]);
+        if (f.code !== 0) return `Couldn't fetch origin: ${why(f)}`;
+        // A repo made with git init and git remote add has no origin/HEAD until this.
+        if ((await git(["rev-parse", "--verify", "--quiet", "origin/HEAD"])).code !== 0) await git(["remote", "set-head", "origin", "--auto"]);
+      }
+      const had = fresh && (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).code === 0;
+      const add = fresh
+        ? (had ? ["worktree", "add", cwd, name] : ["worktree", "add", "--no-track", "-b", name, cwd, "origin/HEAD"])
+        : branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd];
+      const r = await git(add);
       if (r.code !== 0) return `Couldn't make the worktree: ${why(r)}`;
     }
     const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
