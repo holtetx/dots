@@ -115,9 +115,7 @@ export async function jiraTransition(key, id) {
   await call(await issueAuth(key), "POST", `/rest/api/3/issue/${key}/transitions`, {}, { transition: { id } });
 }
 
-// a on a card or in its preview: assign the issue to me, or unassign it when it is mine.
-// Reads the assignee now, as the board may be old. A teammate's issue changes only with take.
-// Returns { done: "assigned" | "unassigned" } or { theirs: name }.
+// Reads the assignee now, as the board may be old. Returns { note } when changed, { theirs } for a teammate's issue without take.
 export async function jiraAssign(key, take) {
   const a = await issueAuth(key);
   const [me, issue] = await Promise.all([myId(a), get(a, `/rest/api/3/issue/${key}`, { fields: "assignee" })]);
@@ -125,7 +123,7 @@ export async function jiraAssign(key, take) {
   const mine = now?.accountId === me;
   if (now && !mine && !take) return { theirs: now.displayName ?? "a teammate" };
   await call(a, "PUT", `/rest/api/3/issue/${key}/assignee`, {}, { accountId: mine ? null : me });
-  return { done: mine ? "unassigned" : "assigned" };
+  return { note: `${key} ${mine ? "unassigned" : "assigned to you"}.` };
 }
 
 // n on the Jira tab: a Task in the board's project, then a move to the chosen column.

@@ -645,18 +645,17 @@ export const openStatus = (it, back) => openOverlay({ mod: "mh-spaces", kind: "d
 let taking = null;
 const TAKE_MS = 5000;
 
-// a: assign to me, or unassign when it is mine. say gets an error or the teammate guard. jira.moved reloads the board and the preview.
 export function toggleAssign(it, cx, say) {
   const take = taking?.key === it.key && Date.now() - taking.at < TAKE_MS;
   taking = null;
-  track(take ? "mh-spaces.jira.assign-take" : "mh-spaces.jira.assign", "key");
+  track("mh-spaces.jira.assign", "key");
   cx.spawn(async (cx) => {
     try {
       const r = await jiraAssign(it.key, take);
       if (r.theirs) {
         taking = { key: it.key, at: Date.now() };
         say(`${it.key} is assigned to ${r.theirs}. Press a again to take it.`);
-      } else setShared("jira.moved", { key: it.key, url: it.url, note: `${it.key} ${r.done === "assigned" ? "assigned to you" : "unassigned"}.`, at: Date.now() });
+      } else setShared("jira.moved", { key: it.key, url: it.url, note: r.note, at: Date.now() });
     } catch (e) {
       say(String(e?.message ?? e));
     }
