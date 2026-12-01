@@ -114,6 +114,10 @@ export function jiraUrlOf(text) {
   return m && validSite(m[1]) ? `https://${m[1]}/browse/${m[2]}` : null;
 }
 
+// A Jira issue as a link item, as the sidebar, the link dialog and the tasks list show it.
+export const jiraItem = (url, { key, title = "", statusCategory = "" }) =>
+  ({ kind: "jira", url, key, repo: "", number: null, title, state: statusCategory === "done" ? "jira-done" : "jira-open", links: [] });
+
 // A new branch for an issue: "ETU-12-short-title".
 export function branchOf(key, title) {
   const slug = String(title ?? "").toLowerCase().replace(/æ/g, "ae").replace(/[øö]/g, "o").replace(/[åä]/g, "a").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");

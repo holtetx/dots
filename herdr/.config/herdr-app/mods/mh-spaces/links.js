@@ -7,7 +7,7 @@ import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks, unkn
 import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { GREEN, RED, jiraKeyOf, jiraUrlOf } from "./jira.js";
+import { GREEN, RED, jiraKeyOf } from "./jira.js";
 import { fetchJiraItem, jiraSettings } from "./jira-data.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
@@ -101,11 +101,10 @@ function nameJira(urls, cx) {
   if (!todo.length || !jiraSettings()) return;
   todo.forEach((u) => asked.add(u));
   cx.spawn(async (cx) => {
-    for (const u of todo) {
-      const it = await fetchJiraItem(u).catch(() => null);
-      if (it) setShared("jira.items", { ...shared("jira.items"), [u]: it });
-      else asked.delete(u);
-    }
+    const got = await Promise.all(todo.map((u) => fetchJiraItem(u).catch(() => null)));
+    todo.forEach((u, i) => !got[i] && asked.delete(u));
+    const found = got.filter(Boolean);
+    if (found.length) setShared("jira.items", { ...shared("jira.items"), ...Object.fromEntries(found.map((it) => [it.url, it])) });
     cx.notify();
   });
 }
@@ -115,9 +114,8 @@ const without = (list, url) => list.filter((u) => u !== url);
 
 function link(view, it, cx) {
   if (!props()?.link) return;
-  // A Jira issue's title comes later, into shared("jira.items").
-  if (jiraKeyOf(it.url)) nameJira([it.url], cx);
-  else view.resolved[it.url] = it;
+  view.resolved[it.url] = it;
+  nameJira([it.url], cx);
   save(view, targetOf(), (e) => ({ ...e, links: add(e.links, it.url) }), cx);
   view.input.set_value("");
 }
@@ -128,9 +126,6 @@ function enter(view, cx) {
   if (sel?.pr) return link(view, sel.pr, cx);
   if (sel) return open(sel.url, cx);
   const text = view.input.value();
-  // A Jira issue is linked by its /browse/ URL: no lookup.
-  const jira = jiraUrlOf(text);
-  if (jira) return link(view, unknown(jira, Date.now()), cx);
   if (view.busy || !text.trim()) return;
   view.busy = true;
   view.error = "";
@@ -187,7 +182,7 @@ export function linkRender(view) {
   const id = props()?.link;
   const agent = props()?.agent ? agentOf() ?? { address: props().agent } : null;
   const gh = shared("github") ?? {};
-  const items = { ...view.resolved, ...(gh.items ?? {}) };
+  const items = { ...view.resolved, ...(shared("jira.items") ?? {}), ...(gh.items ?? {}) };
   const hidden = new Set(shared("github.hidden")?.[id] ?? []);
   const text = view.input.value().trim();
   const wanted = filter(text);

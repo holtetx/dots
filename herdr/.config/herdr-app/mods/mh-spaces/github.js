@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, shared, setShared } from "herdr";
-import { BLUE, GRAY, GREEN, PURPLE, RED, YELLOW, jiraKeyOf } from "./jira.js";
+import { BLUE, GRAY, GREEN, PURPLE, RED, YELLOW, jiraItem, jiraKeyOf, jiraUrlOf } from "./jira.js";
 import { darkOf } from "./pixel.js";
 import { rollupState } from "./checks-data.js";
 import { track } from "./stats.js";
@@ -83,14 +83,11 @@ function collect(n, at, items) {
   }
 }
 
-// What a URL nobody could answer for shows: its number, dimmed. A Jira issue: its key,
-// and what the board last saw of it (shared("jira.items")).
+// What a URL nobody could answer for shows: its number, dimmed. A Jira issue: as the
+// board or the link dialog last saw it (shared("jira.items")), else its key.
 export function unknown(url, at) {
   const key = jiraKeyOf(url);
-  if (key) {
-    const j = shared("jira.items")?.[url];
-    return { kind: "jira", url, key, repo: "", number: null, title: j?.title ?? "", state: j?.statusCategory === "done" ? "jira-done" : "jira-open", at, links: [] };
-  }
+  if (key) return shared("jira.items")?.[url] ?? jiraItem(url, { key });
   const m = parseUrl(url);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "", state: "unknown", at, links: [] };
 }
@@ -182,6 +179,9 @@ export async function openPrs(repo) {
 // A PR or issue from what someone typed: its URL, owner/repo#12, or #12 in `repo`.
 export async function resolve(text, repo) {
   const s = text.trim();
+  // A Jira issue is kept by its /browse/ URL, with no lookup here.
+  const jira = jiraUrlOf(s);
+  if (jira) return unknown(jira, Date.now());
   const m = s.match(/github\.com\/([^/\s]+)\/([^/\s]+)\/(?:pull|issues)\/(\d+)/) ?? s.match(/^([\w.-]+)\/([\w.-]+)#(\d+)$/);
   const short = s.match(/^#?(\d+)$/);
   if (!m && !(short && repo)) throw new Error(short ? "This space isn't in a GitHub repo: paste a URL or owner/repo#12." : "Paste a PR, issue or Jira URL, owner/repo#12 or #12.");
@@ -280,15 +280,16 @@ export function badge(url, items, t, id) {
 // look (open before done, known before unknown, news first), with how many when more
 // than one. A click opens the link, or calls `many` (the link dialog) when there are several.
 export function kinds(urls, items, t, id, many) {
-  const rank = (u) => (!GH[items[u]?.state] ? 4 : FINAL.has(items[u].state) ? 2 : 0) + (unreadOf(items[u]) ? 0 : 1);
-  const groups = ["pr", "issue", "jira"].map((kind) => urls.filter((u) => (items[u] ?? unknown(u, 0)).kind === kind)).filter((g) => g.length);
+  const its = Object.fromEntries(urls.map((u) => [u, items[u] ?? unknown(u, 0)]));
+  const rank = (u) => (!GH[its[u].state] ? 4 : FINAL.has(its[u].state) ? 2 : 0) + (unreadOf(its[u]) ? 0 : 1);
+  const groups = ["pr", "issue", "jira"].map((kind) => urls.filter((u) => its[u].kind === kind)).filter((g) => g.length);
   return h_flex()
     .flex_none()
     .gap(6)
     .items_center()
     .children(groups.map((g) => {
       const lead = g.reduce((a, b) => (rank(b) < rank(a) ? b : a));
-      const it = items[lead] ?? unknown(lead, 0);
+      const it = its[lead];
       const s = GH[it.state];
       return h_flex()
         .id(`${id}-${it.kind}`)
@@ -298,7 +299,7 @@ export function kinds(urls, items, t, id, many) {
         .text_size(11)
         .text_color(colorOf(s, t))
         .cursor_pointer()
-        .tooltip(g.map((u) => { const x = items[u] ?? unknown(u, 0); return tipOf(x, GH[x.state]); }).join("\n"))
+        .tooltip(g.map((u) => tipOf(its[u], GH[its[u].state])).join("\n"))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => {
           cx.stop_propagation();

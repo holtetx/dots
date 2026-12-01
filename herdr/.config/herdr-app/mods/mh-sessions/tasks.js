@@ -9,7 +9,7 @@ import { track, trackKey, trackSubmit } from "./stats.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 // Catppuccin [Latte, Mocha] pairs, as in mh-spaces/jira.js.
-const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"];
+const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"], BLUE = ["#1e66f5", "#89b4fa"];
 const GH = {
   open: { icon: "mods/mh-spaces/git-pull-request.svg", color: GREEN, label: "Open" },
   draft: { icon: "mods/mh-spaces/git-pull-request-draft.svg", color: GRAY, label: "Draft" },
@@ -19,7 +19,7 @@ const GH = {
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },
-  "jira-open": { icon: "mods/mh-spaces/jira.svg", color: ["#1e66f5", "#89b4fa"], label: "Jira" },
+  "jira-open": { icon: "mods/mh-spaces/jira.svg", color: BLUE, label: "Jira" },
   "jira-done": { icon: "mods/mh-spaces/jira.svg", color: PURPLE, label: "Jira, done" },
 };
 const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "jira-done"]);
@@ -35,10 +35,7 @@ const keyOf = (s) => (s.machine ? `${s.machine}/${s.id}` : s.id);
 // its key, and what the board last saw of it.
 function guess(url) {
   const key = url.match(/^https:\/\/[a-z0-9-]+\.atlassian\.net\/browse\/([A-Z][A-Z0-9_]*-\d+)$/)?.[1];
-  if (key) {
-    const j = shared("jira.items")?.[url];
-    return { kind: "jira", url, key, repo: "", title: j?.title ?? "", state: j?.statusCategory === "done" ? "jira-done" : "jira-open" };
-  }
+  if (key) return shared("jira.items")?.[url] ?? { kind: "jira", url, key, repo: "", title: "", state: "jira-open" };
   const m = url.match(/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/);
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "" };
 }
@@ -311,7 +308,7 @@ export function taskRender(view, t) {
   const empty = !view.rows.length && !only;
   const places = shared("board.places") ?? {};
   const unplaced = (props()?.start?.repos ?? []).filter((r) => !places[r.toLowerCase()]?.length);
-  const it = only ? (props()?.item?.kind === "jira" ? guess(only) : props()?.item ?? shared("github")?.items?.[only] ?? guess(only)) : null;
+  const it = only ? (props()?.item ?? shared("github")?.items?.[only] ?? guess(only)) : null;
   const none = !Object.keys(shared("tasks.sessions") ?? {}).length && !view.text.trim();
   return v_flex()
     .id("tasks")

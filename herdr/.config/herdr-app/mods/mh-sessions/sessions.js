@@ -131,13 +131,14 @@ export async function startNew({ path, machine, worktree: own, name, branch, url
     // One that is there already (kept at the end of an earlier session) is used again.
     if ((await missing([cwd], on)).size) {
       if (branch) await git(["branch", "--track", branch, `origin/${branch}`]);
-      let add = branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd];
       if (fresh) {
         const f = await git(["fetch", "origin"]);
         if (f.code !== 0) return `Couldn't fetch origin: ${why(f)}`;
-        const had = (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).code === 0;
-        add = had ? ["worktree", "add", cwd, name] : ["worktree", "add", "--no-track", "-b", name, cwd, "origin/HEAD"];
       }
+      const had = fresh && (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])).code === 0;
+      const add = fresh
+        ? (had ? ["worktree", "add", cwd, name] : ["worktree", "add", "--no-track", "-b", name, cwd, "origin/HEAD"])
+        : branch ? ["worktree", "add", cwd, branch] : ["worktree", "add", "-b", `worktree-${base(cwd)}`, cwd];
       const r = await git(add);
       if (r.code !== 0) return `Couldn't make the worktree: ${why(r)}`;
     }

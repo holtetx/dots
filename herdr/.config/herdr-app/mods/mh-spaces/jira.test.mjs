@@ -1,6 +1,6 @@
 // Run: node mods/mh-spaces/jira.test.mjs
 import assert from "node:assert";
-import { adfBlocks, adfToMd, avatarOf, blockersOf, branchOf, jiraKeyOf, jiraUrlOf, byColumn, columnsOf, foldKey, initials, issueOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
+import { adfBlocks, adfToMd, avatarOf, blockersOf, branchOf, jiraItem, jiraKeyOf, jiraUrlOf, byColumn, columnsOf, foldKey, initials, issueOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
 
 const config = { columnConfig: { columns: [
   { name: "Backlog", statuses: [{ id: "1" }] },
@@ -90,6 +90,9 @@ assert.strictEqual(jiraUrlOf("https://x.atlassian.net/jira/software/projects/ETU
 assert.strictEqual(jiraUrlOf("https://x.atlassian.net/jira/software/c/projects/ETU/boards/282"), null);
 assert.strictEqual(jiraUrlOf("https://evil.com/browse/ETU-12"), null);
 assert.strictEqual(jiraUrlOf("ETU-12"), null);
+assert.deepStrictEqual(jiraItem("u", { key: "ETU-1", title: "T", statusCategory: "done" }), { kind: "jira", url: "u", key: "ETU-1", repo: "", number: null, title: "T", state: "jira-done", links: [] });
+assert.strictEqual(jiraItem("u", { key: "ETU-1", title: undefined }).title, "");
+assert.strictEqual(jiraItem("u", { key: "ETU-1" }).state, "jira-open");
 assert.strictEqual(branchOf("ETU-12", "Vis billett på skjermen, før kjøp!"), "ETU-12-vis-billett-pa-skjermen-for-kjop");
 assert.strictEqual(branchOf("ETU-12", "Ærlig résumé"), "ETU-12-aerlig-resume");
 assert.strictEqual(branchOf("ETU-12", "a".repeat(39) + " b"), `ETU-12-${"a".repeat(39)}`);

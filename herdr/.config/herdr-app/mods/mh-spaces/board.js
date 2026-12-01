@@ -8,7 +8,7 @@ import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
-import { BLUE, CLAUDE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraKeyOf } from "./jira.js";
+import { BLUE, CLAUDE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraItem } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey } from "./stats.js";
 import { toggleWatch, watchButton } from "./watch.js";
@@ -34,7 +34,7 @@ export const ago = (ms) => {
   const d = (Date.now() - ms) / 1000;
   return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h` : d < 86400 * 60 ? `${Math.round(d / 86400)}d` : `${Math.round(d / 86400 / 30)}mo`;
 };
-const kindOf = (url, items) => items[url]?.kind ?? (jiraKeyOf(url) ? "jira" : /\/issues\/\d+/.test(url) ? "issue" : "pr");
+const kindOf = (url, items) => (items[url] ?? unknown(url, 0)).kind;
 const refOf = (it) => it.key ?? `${it.repo.split("/").pop()}#${it.number ?? "?"}`;
 
 // Each tab: its items, how a row looks, and its texts. Rows are hoisted functions further down.
@@ -124,8 +124,9 @@ function load(view, cx, key, stamp, work) {
     cx.notify();
     if (key === "jira" && memory.data.jira) {
       // Names Jira links in the sidebar and the tasks list.
-      const known = Object.fromEntries(memory.data.jira.sections.flatMap((s) => s.items).map((i) => [i.url, { key: i.key, title: i.title, statusCategory: i.statusCategory }]));
-      setShared("jira.items", { ...shared("jira.items"), ...known });
+      const was = shared("jira.items") ?? {};
+      const next = { ...was, ...Object.fromEntries(memory.data.jira.sections.flatMap((s) => s.items).map((i) => [i.url, jiraItem(i.url, i)])) };
+      if (JSON.stringify(next) !== JSON.stringify(was)) setShared("jira.items", next);
       await loadAvatars(memory.data.jira.sections.flatMap((s) => s.items.map((i) => i.assigneeAvatar)));
       cx.notify();
     }
@@ -317,7 +318,7 @@ function startOf(it) {
 // repo; picking one closes the board too.
 function sessions(view, it) {
   if (!it) return;
-  openOverlay({ mod: "mh-sessions", kind: "dialog", width: 680, height: 440, props: { tasks: true, url: it.url, parent: props().overlay, start: startOf(it), item: { kind: it.kind, repo: it.repo, number: it.number, title: it.title, state: it.state } } });
+  openOverlay({ mod: "mh-sessions", kind: "dialog", width: 680, height: 440, props: { tasks: true, url: it.url, parent: props().overlay, start: startOf(it), item: it.kind === "jira" ? jiraItem(it.url, it) : { kind: it.kind, repo: it.repo, number: it.number, title: it.title, state: it.state } } });
 }
 
 function linkedRows(view, url) {
@@ -504,7 +505,7 @@ function jiraKey(view, e, cx) {
   return true;
 }
 
-// What you have on an item: "2 sessions", "1 linked PR", ... (the blue dot's tooltip).
+// What you have on an item: "2 sessions", "1 linked PR", ... (the dot's tooltip).
 function yoursOf(url, view) {
   const { graph, items } = view.model;
   const k = { pr: 0, issue: 0, jira: 0 };
@@ -687,6 +688,7 @@ export const epic = (text, color, t) => chip(text, color, div().size(6).flex_non
 
 function jiraCard(view, it, col, i, on, t, dark) {
   const done = it.statusCategory === "done";
+  const yours = yoursOf(it.url, view);
   const p = it.parent;
   const priority = colorOf(PRIORITY_COLOR, it.priority, dark, t);
   const tags = [
@@ -719,7 +721,7 @@ function jiraCard(view, it, col, i, on, t, dark) {
       .child(div().text_color(t.border).child("·"))
       .child(div().child(it.priority))
       .child(div().flex_1())
-      .map((el) => { const yours = yoursOf(it.url, view); return yours.length ? el.child(div().id(`js-${it.key}`).size(6).flex_none().rounded_full().bg(CLAUDE).tooltip(yours.join(" · "))) : el; })
+      .when(yours.length > 0, (el) => el.child(div().id(`js-${it.key}`).size(6).flex_none().rounded_full().bg(CLAUDE).tooltip(yours.join(" · "))))
       .child(avatar(it.assignee, t, 20, it.assigneeAvatar).id(`ja-${it.key}`).tooltip(it.assignee || "unassigned")));
 }
 
