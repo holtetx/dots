@@ -7,7 +7,8 @@ import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks, unkn
 import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { GREEN, RED, jiraUrlOf } from "./jira.js";
+import { GREEN, RED, jiraKeyOf, jiraUrlOf } from "./jira.js";
+import { fetchJiraItem, jiraSettings } from "./jira-data.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
 const agentOf = () => agents().find((a) => a.address === props()?.agent);
@@ -32,6 +33,8 @@ export function linkInit(view, cx) {
   view.input.focus();
   const s = spaceOf();
   if (!s) return;
+  const mates = agents().filter((a) => a.space === s.id);
+  nameJira([...(shared("github.links")?.[s.id] ?? []), ...mates.flatMap((a) => [...(shared("github.agent-links")?.[a.address] ?? []), ...(shared("github")?.agents?.[a.address] ?? [])])], cx);
   // The latest from its machine, once the sidebar has moved this screen's own links there.
   const [on] = split(s.id);
   if ((shared("github.links.moved") ?? []).includes(on ?? "")) {
@@ -90,12 +93,31 @@ function save(view, target, change, cx) {
   });
 }
 
+// Jira issues the board hasn't named this run: their title and status, once per Herdr run
+// (again on the next open after a failure), into shared("jira.items"). Only with mh-jira (the work Mac).
+const asked = new Set();
+function nameJira(urls, cx) {
+  const todo = [...new Set(urls)].filter((u) => jiraKeyOf(u) && !asked.has(u) && !shared("jira.items")?.[u]);
+  if (!todo.length || !jiraSettings()) return;
+  todo.forEach((u) => asked.add(u));
+  cx.spawn(async (cx) => {
+    for (const u of todo) {
+      const it = await fetchJiraItem(u).catch(() => null);
+      if (it) setShared("jira.items", { ...shared("jira.items"), [u]: it });
+      else asked.delete(u);
+    }
+    cx.notify();
+  });
+}
+
 const add = (list, url) => (list.includes(url) ? list : [...list, url]);
 const without = (list, url) => list.filter((u) => u !== url);
 
 function link(view, it, cx) {
   if (!props()?.link) return;
-  view.resolved[it.url] = it;
+  // A Jira issue's title comes later, into shared("jira.items").
+  if (jiraKeyOf(it.url)) nameJira([it.url], cx);
+  else view.resolved[it.url] = it;
   save(view, targetOf(), (e) => ({ ...e, links: add(e.links, it.url) }), cx);
   view.input.set_value("");
 }

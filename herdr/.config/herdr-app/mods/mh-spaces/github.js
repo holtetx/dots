@@ -27,8 +27,8 @@ export const GH = {
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },
-  "jira-open": { icon: "mods/mh-spaces/circle-dashed.svg", color: BLUE, label: "Jira" },
-  "jira-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Jira, done" },
+  "jira-open": { icon: "mods/mh-spaces/ticket.svg", color: BLUE, label: "Jira" },
+  "jira-done": { icon: "mods/mh-spaces/ticket-check.svg", color: PURPLE, label: "Jira, done" },
 };
 export const FINAL = new Set(["merged", "closed", "issue-done", "issue-skip", "jira-done"]);
 export const stateMarks = (t) => [
