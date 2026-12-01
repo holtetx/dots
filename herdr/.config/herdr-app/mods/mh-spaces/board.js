@@ -8,7 +8,7 @@ import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
-import { BLUE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraKeyOf } from "./jira.js";
+import { BLUE, CLAUDE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraKeyOf } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey } from "./stats.js";
 import { toggleWatch, watchButton } from "./watch.js";
@@ -519,7 +519,7 @@ function counts(url, view, t, comments) {
     .when(comments !== undefined, (el) => el.child(h_flex().w(32).flex_none().gap(3).items_center().opacity(0.7)
       .when(comments > 0, (c) => c.child(svg("mods/mh-spaces/comment.svg").size(11)).child(String(comments)))))
     .child(h_flex().id(`yours-${url}`).w(8).flex_none().justify_center()
-      .when(yours.length > 0, (el) => el.tooltip(yours.join(" · ")).child(div().size(6).rounded_full().bg(t.accent))));
+      .when(yours.length > 0, (el) => el.tooltip(yours.join(" · ")).child(div().size(6).rounded_full().bg(CLAUDE))));
 }
 
 export const pick = (c, dark) => c[dark ? 1 : 0];
@@ -719,7 +719,7 @@ function jiraCard(view, it, col, i, on, t, dark) {
       .child(div().text_color(t.border).child("·"))
       .child(div().child(it.priority))
       .child(div().flex_1())
-      .map((el) => { const yours = yoursOf(it.url, view); return yours.length ? el.child(div().id(`js-${it.key}`).size(6).flex_none().rounded_full().bg(t.accent).tooltip(yours.join(" · "))) : el; })
+      .map((el) => { const yours = yoursOf(it.url, view); return yours.length ? el.child(div().id(`js-${it.key}`).size(6).flex_none().rounded_full().bg(CLAUDE).tooltip(yours.join(" · "))) : el; })
       .child(avatar(it.assignee, t, 20, it.assigneeAvatar).id(`ja-${it.key}`).tooltip(it.assignee || "unassigned")));
 }
 
@@ -933,7 +933,7 @@ function helpPanel(tab, t, dark) {
   const marks = tab.github
     ? [
       [div().size(4).bg(t.ansi3), "new activity since you last opened it"],
-      [div().size(6).rounded_full().bg(t.accent), "you have Claude sessions or links on it"],
+      [div().size(6).rounded_full().bg(CLAUDE), "you have Claude sessions or links on it"],
       [chip("2 STACKED", t.muted, div().child("▸")), "PRs stacked on it, folded"],
       [chip("YOUR REVIEW", t.ansi3), "your review is asked"],
       [svg("mods/workspace-chrome/pin.svg").size(12).text_color(t.accent), "watched in the sidebar; click the pin, or w, to watch or stop"],
@@ -944,7 +944,7 @@ function helpPanel(tab, t, dark) {
       [div().w(3).h(12).rounded(2).bg(pick(RED, dark)), "left edge: priority"],
       [div().size(8).rounded(2).bg(pick(BLUE, dark)), "issue type"],
       [chip("blocked", pick(RED, dark)), "an open issue blocks it"],
-      [div().size(6).rounded_full().bg(t.accent), "you have Claude sessions or links on it"],
+      [div().size(6).rounded_full().bg(CLAUDE), "you have Claude sessions or links on it"],
     ];
   return keyPanel(t, [["KEYS", keys], ["MARKS", marks]]);
 }
