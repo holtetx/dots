@@ -24,6 +24,7 @@ export function previewInit(view, cx) {
   view.url = props().preview;
   view.trail = [];
   view.images = {};
+  view.note = "";
   pruneCache();
   load(view, cx);
   // The status list over it (s) gives the keyboard back when it closes, and a move reloads it.
@@ -260,7 +261,7 @@ export function previewRender(view) {
   const note = view.busy ? "loading" : view.error || view.note;
   const footer = h_flex().flex_none().gap(12).items_center().text_size(11).text_color(t.dim)
     .child(div().flex_1().min_w(0).truncate().text_color(view.error ? t.blocked : t.dim).child(d ? note : ""))
-    .child(div().flex_none().child(`${d?.jira ? "s status · a assign · ⌃↵ Jira" : "⌃↵ GitHub"} · ? keys · esc close`));
+    .child(div().flex_none().child(`${!d ? "" : d.jira ? "s status · a assign · ⌃↵ Jira · " : "⌃↵ GitHub · "}? keys · esc close`));
   const root = v_flex()
     .id("preview")
     .track_focus(view.handle)
