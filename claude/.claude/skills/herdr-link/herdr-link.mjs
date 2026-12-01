@@ -3,7 +3,12 @@ import { execFileSync } from "node:child_process";
 
 // Only a GitHub PR or issue, or a Jira issue: the sidebar opens links with `open`, so nothing else may get in.
 const url = process.argv[2]?.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+(?=[/?#]|$)/)?.[0]
-  ?? process.argv[2]?.match(/^https:\/\/[a-z0-9-]+\.atlassian\.net\/browse\/[A-Z][A-Z0-9_]*-\d+(?=[?#]|$)/)?.[0];
+  ?? jiraUrl(process.argv[2]);
+// A Jira URL that names an issue (/browse/KEY, ?selectedIssue=KEY, /issues/KEY) as https://<site>/browse/KEY.
+function jiraUrl(text) {
+  const m = String(text ?? "").trim().match(/^https:\/\/([a-z0-9-]+\.atlassian\.net)[^\s]*?(?:\/browse\/|[?&]selectedIssue=|\/issues\/)([A-Z][A-Z0-9_]*-\d+)(?=$|[/?&#])/);
+  return m ? `https://${m[1]}/browse/${m[2]}` : null;
+}
 if (!url) {
   console.error("usage: node herdr-link.mjs https://github.com/<owner>/<repo>/(pull|issues)/<number> | https://<site>.atlassian.net/browse/<KEY-1>");
   process.exit(2);

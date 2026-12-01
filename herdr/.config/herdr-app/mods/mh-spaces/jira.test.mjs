@@ -1,6 +1,6 @@
 // Run: node mods/mh-spaces/jira.test.mjs
 import assert from "node:assert";
-import { adfBlocks, adfToMd, avatarOf, blockersOf, branchOf, jiraKeyOf, byColumn, columnsOf, foldKey, initials, issueOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
+import { adfBlocks, adfToMd, avatarOf, blockersOf, branchOf, jiraKeyOf, jiraUrlOf, byColumn, columnsOf, foldKey, initials, issueOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
 
 const config = { columnConfig: { columns: [
   { name: "Backlog", statuses: [{ id: "1" }] },
@@ -84,6 +84,12 @@ assert.strictEqual(jiraKeyOf("https://x.atlassian.net/browse/ETU-12"), "ETU-12")
 assert.strictEqual(jiraKeyOf("https://x.atlassian.net/browse/ETU-12?x=1"), null);
 assert.strictEqual(jiraKeyOf("https://evil.com/browse/ETU-12"), null);
 assert.strictEqual(jiraKeyOf("https://github.com/a/b/pull/1"), null);
+assert.strictEqual(jiraUrlOf("https://x.atlassian.net/jira/software/c/projects/ETU/boards/282?selectedIssue=ETU-81793"), "https://x.atlassian.net/browse/ETU-81793");
+assert.strictEqual(jiraUrlOf(" https://x.atlassian.net/browse/ETU-12?focusedCommentId=3 "), "https://x.atlassian.net/browse/ETU-12");
+assert.strictEqual(jiraUrlOf("https://x.atlassian.net/jira/software/projects/ETU/issues/ETU-7"), "https://x.atlassian.net/browse/ETU-7");
+assert.strictEqual(jiraUrlOf("https://x.atlassian.net/jira/software/c/projects/ETU/boards/282"), null);
+assert.strictEqual(jiraUrlOf("https://evil.com/browse/ETU-12"), null);
+assert.strictEqual(jiraUrlOf("ETU-12"), null);
 assert.strictEqual(branchOf("ETU-12", "Vis billett på skjermen, før kjøp!"), "ETU-12-vis-billett-pa-skjermen-for-kjop");
 assert.strictEqual(branchOf("ETU-12", "Ærlig résumé"), "ETU-12-aerlig-resume");
 assert.strictEqual(branchOf("ETU-12", "a".repeat(39) + " b"), `ETU-12-${"a".repeat(39)}`);

@@ -7,7 +7,7 @@ import { GH, badge, expand, githubRepo, open, openPrs, resolve, stateMarks, unkn
 import { editLinks, forgetHistory, linksOf, split } from "./docs.js";
 import { bindPanelKeys, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { GREEN, RED, jiraKeyOf } from "./jira.js";
+import { GREEN, RED, jiraUrlOf } from "./jira.js";
 
 const spaceOf = () => spaces().find((s) => s.id === props()?.link);
 const agentOf = () => agents().find((a) => a.address === props()?.agent);
@@ -106,8 +106,9 @@ function enter(view, cx) {
   if (sel?.pr) return link(view, sel.pr, cx);
   if (sel) return open(sel.url, cx);
   const text = view.input.value();
-  // A Jira issue is linked as it is: no lookup.
-  if (jiraKeyOf(text.trim())) return link(view, unknown(text.trim(), Date.now()), cx);
+  // A Jira issue is linked by its /browse/ URL: no lookup.
+  const jira = jiraUrlOf(text);
+  if (jira) return link(view, unknown(jira, Date.now()), cx);
   if (view.busy || !text.trim()) return;
   view.busy = true;
   view.error = "";
@@ -136,7 +137,7 @@ function drop(view, id, r, cx) {
   if (sids.length) forgetHistory(split(id)[0], sids, r.url).catch(() => null);
 }
 
-const REFERENCE = /github\.com\/|\.atlassian\.net\/browse\/|^[\w.-]+\/[\w.-]+#\d+$/;
+const REFERENCE = /github\.com\/|\.atlassian\.net\/|^[\w.-]+\/[\w.-]+#\d+$/;
 const via = (it) => `#${it?.number ?? "?"}`;
 
 // What's typed: nothing (everything), a number (that one), a reference elsewhere

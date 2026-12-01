@@ -105,6 +105,13 @@ export function jiraKeyOf(url) {
   return m && validSite(m[1]) && validKey(m[2]) ? m[2] : null;
 }
 
+// A Jira URL that names an issue (/browse/KEY, ?selectedIssue=KEY, /issues/KEY) as
+// https://<site>/browse/KEY, else null.
+export function jiraUrlOf(text) {
+  const m = String(text ?? "").trim().match(/^https:\/\/([^/?#]+)[^\s]*?(?:\/browse\/|[?&]selectedIssue=|\/issues\/)([A-Z][A-Z0-9_]*-\d+)(?=$|[/?&#])/);
+  return m && validSite(m[1]) ? `https://${m[1]}/browse/${m[2]}` : null;
+}
+
 // A new branch for an issue: "ETU-12-short-title".
 export function branchOf(key, title) {
   const slug = String(title ?? "").toLowerCase().replace(/æ/g, "ae").replace(/[øö]/g, "o").replace(/[åä]/g, "a").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");
