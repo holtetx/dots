@@ -91,7 +91,9 @@ function spacing(root, values) {
   const area = areaOf(root);
   if (frame) {
     frame.gap = values.gap;
-    frame.radius = values.gap > 0 ? 12 : 0;
+    // corners, not radius: Herdr ignores pane corners on a frame with a radius.
+    delete frame.radius;
+    frame.corners = { outside: "canvas", ...frame.corners, radii: Array(4).fill(values.gap > 0 ? 12 : 0) };
   }
   if (area) {
     area.gap = values.gap;
