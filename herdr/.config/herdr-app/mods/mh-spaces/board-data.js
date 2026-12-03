@@ -1,7 +1,7 @@
 // The board's data, asked of GitHub with gh. Settings: shared("mh-board").
 
 import { exec, shared } from "herdr";
-import { githubRepo, graphql, ISSUE, itemOf, PR, REVIEW_FIELDS, reviewsOf } from "./github.js";
+import { githubRepo, graphql, ISSUE, repoArgs, itemOf, PR, REVIEW_FIELDS, reviewsOf } from "./github.js";
 import { offHead, worktreesOf } from "./stack.js";
 
 const BOARD_DEFAULTS = { repos: [], skip: [], hide: [] };
@@ -19,10 +19,6 @@ export function boardRepos() {
 
 const PR_FIELDS = `${PR} ${REVIEW_FIELDS} body updatedAt headRefOid isCrossRepository totalCommentsCount additions deletions closingIssuesReferences(first: 10) { nodes { url } }`;
 const ISSUE_FIELDS = `${ISSUE} body updatedAt author { login } assignees(first: 3) { nodes { login } } labels(first: 6) { nodes { name color } } closedByPullRequestsReferences(first: 5) { nodes { url } }`;
-const repoArgs = (repo) => {
-  const [owner, name] = repo.split("/");
-  return `owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}`;
-};
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 // One query per chunk of repos, all at once: { data per repo, repos GitHub didn't know }.

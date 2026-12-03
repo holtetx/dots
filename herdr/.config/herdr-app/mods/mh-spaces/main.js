@@ -17,6 +17,7 @@ import { boardInit, boardRender } from "./board.js";
 import { previewInit, previewRender } from "./preview.js";
 import { statusInit, statusRender } from "./status.js";
 import { createInit, createRender } from "./create.js";
+import { workflowsInit, workflowsRender } from "./workflows.js";
 import { barInit, barRender } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
@@ -122,7 +123,7 @@ function openLinks(id, agent) {
 
 export default class Spaces extends View {
   init(_props, cx) {
-    const area = ["link", "folder", "board", "preview", "status", "create"].find((k) => props()?.[k]);
+    const area = ["link", "folder", "board", "preview", "status", "create", "workflows"].find((k) => props()?.[k]);
     if (area) track(`mh-spaces.${area}`, "open");
     if (props()?.link) return linkInit(this, cx);
     if (props()?.folder) return folderInit(this, cx);
@@ -130,6 +131,7 @@ export default class Spaces extends View {
     if (props()?.preview) return previewInit(this, cx);
     if (props()?.status) return statusInit(this, cx);
     if (props()?.create) return createInit(this, cx);
+    if (props()?.workflows) return workflowsInit(this, cx);
     if (props()?.bar) return barInit(this, cx);
     if (props()?.pr) return prInit(this, cx);
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked, gh: "owner/repo" }, null: not a repo
@@ -207,6 +209,7 @@ export default class Spaces extends View {
     // The tasks list (mh-sessions) clears shared("tasks.overlay") when it closes.
     if (command === "tasks") setShared("tasks.overlay", shared("tasks.overlay") ? closeOverlay(shared("tasks.overlay")) : openOverlay({ mod: "mh-sessions", kind: "dialog", width: 680, height: 0.7, props: { tasks: true } }));
     if (command === "new-session") this.newSession();
+    if (command === "workflows") setShared("workflows.overlay", shared("workflows.overlay") ? closeOverlay(shared("workflows.overlay")) : openOverlay({ mod: "mh-spaces", kind: "dialog", width: 620, height: 0.75, props: { workflows: true } }));
     if (command === "watch") toggleWatch(spacePr(focused()?.space ?? spaces().find((s) => s.active)?.id));
     if (command !== "link" && command !== "link-space") return;
     const space = focused()?.space ?? spaces().find((s) => s.active)?.id;
@@ -235,6 +238,7 @@ export default class Spaces extends View {
 
   close() {
     if (props()?.board) setShared("board.overlay", null);
+    if (props()?.workflows) setShared("workflows.overlay", null);
     if ((props()?.preview || props()?.status || props()?.create) && props().back) setShared(props().back, Date.now());
   }
 
@@ -1322,6 +1326,7 @@ export default class Spaces extends View {
     if (props()?.preview) return previewRender(this);
     if (props()?.status) return statusRender(this);
     if (props()?.create) return createRender(this);
+    if (props()?.workflows) return workflowsRender(this);
     if (props()?.bar) return barRender(this);
     if (props()?.pr) return prRender(this);
     const t = theme();
