@@ -53,6 +53,13 @@
     "flags": "i"
   },
   {
+    "id": "jira",
+    "label": "Jira issue keys",
+    "example": "ETU-12345",
+    "on": true,
+    "regex": "(?<![\\w/.-])(?!(?:UTF|SHA|ISO|AES|RFC|CVE|TLS|HTTP|MD|X)-)([A-Z][A-Z0-9]{1,9}-[1-9]\\d*)(?!\\w|\\.\\d)"
+  },
+  {
     "id": "email",
     "label": "Email addresses",
     "example": "name@example.com",

@@ -73,6 +73,11 @@ async function openable({ text, kind }, cwd, on) {
     if (kind === "github") return { target: `https://github.com/${repo}/issues/${text.slice(1)}` };
     return { target: `https://github.com/${repo}/commit/${text}` };
   }
+  if (kind === "jira") {
+    // The Jira site is in 1Password; the board and the link dialog leave issue URLs in shared("jira.issues").
+    const site = Object.keys(shared("jira.issues") ?? {})[0]?.match(/^https:\/\/[^/]+/)?.[0];
+    return site ? { target: `${site}/browse/${text}` } : { why: "Herdr knows no Jira site yet: open the board's Jira tab once" };
+  }
   if (on) return { why: `it's a path on ${on}` };
   let path = text.replace(/(:\d+){1,2}$/, "").replace(/^~(?=\/|$)/, home());
   if (!path.startsWith("/")) path = `${cwd || home()}/${path}`;
