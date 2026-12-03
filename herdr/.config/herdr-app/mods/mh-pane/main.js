@@ -33,6 +33,27 @@ function folder(cwd) {
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
+// Herdr's sheet-pane: black or white text on the program's own background.
+function programInk(theme, background) {
+  const rgb = [1, 3, 5].map(i => parseInt(background.slice(i, i + 2), 16));
+  const linear = channel => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const black = (light + 0.05) / 0.05;
+  const white = 1.05 / (light + 0.05);
+  const ink = black >= white ? 0 : 255;
+  const mix = weight => "#" + rgb.map(channel =>
+    Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")
+  ).join("");
+  const foreground = mix(1);
+  return {
+    ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
+    accent: foreground, working: foreground, blocked: foreground, done: foreground,
+  };
+}
+
 // Same as mh-toast (mods can't import each other): the title when it says more than the program, a path or user@host.
 const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 function telling(p) {
@@ -64,11 +85,14 @@ export default class Pane extends View {
   }
 
   render() {
-    const t = theme();
     const p = this.me();
     if (!p) return div();
+    const background = p.program_background;
+    const t = background ? programInk(theme(), background) : theme();
     const agent = Boolean(p.program?.agent);
-    const name = p.name || ((agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
+    // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
+    const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    const name = p.name || ((agent || p.program?.shell) && p.program.name) || title || p.program?.name || "shell";
     const split = panes().filter((x) => x.tab === p.tab).length > 1;
     const session = agent && split ? (terminals().find((x) => x.address === p.terminal)?.labels?.["mh.description"] || telling(p)) : null;
     const pic = icon(p.program, 14, t.dim);
@@ -82,16 +106,16 @@ export default class Pane extends View {
       .px(10)
       .gap(8)
       .items_center()
-      .bg(t.background)
-      .when(bottom, el => el.border_t(1))
-      .when(!bottom, el => el.border_b(1))
+      .when(!background, el => el.bg(t.background))
+      .when(!background && bottom, el => el.border_t(1))
+      .when(!background && !bottom, el => el.border_b(1))
       .border_color(t.border)
       .text_size(12)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(200).font_semibold().text_color(t.foreground).child(name))
-      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, "#b4befe").max_w(360).truncate())))
+      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, background ? t.foreground : "#b4befe").max_w(360).truncate())))
       .child(div().id(`ph-where-${pane}`).flex_1().min_w(0).truncate().text_color(t.dim).tooltip([folder(p.cwd), p.branch].filter(Boolean).join(" · "))
         .child(folder(p.cwd)))
       .when(this.hovered, el => el
