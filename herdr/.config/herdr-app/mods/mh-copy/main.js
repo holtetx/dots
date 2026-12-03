@@ -74,9 +74,8 @@ async function openable({ text, kind }, cwd, on) {
     return { target: `https://github.com/${repo}/commit/${text}` };
   }
   if (kind === "jira") {
-    // The Jira site is in 1Password; the board and the link dialog leave issue URLs in shared("jira.issues").
-    const site = Object.keys(shared("jira.issues") ?? {})[0]?.match(/^https:\/\/[^/]+/)?.[0];
-    return site ? { target: `${site}/browse/${text}` } : { why: "Herdr knows no Jira site yet: open the board's Jira tab once" };
+    const site = shared("jira.site");
+    return site ? { target: `https://${site}/browse/${text}` } : { why: "the board's Jira tab hasn't loaded in this run" };
   }
   if (on) return { why: `it's a path on ${on}` };
   let path = text.replace(/(:\d+){1,2}$/, "").replace(/^~(?=\/|$)/, home());
@@ -101,7 +100,7 @@ async function fingers(cx, { terminal, pane, cwd }) {
     const size = JSON.parse((await hc(["get", terminal, "--json"])).stdout);
     const every = JSON.parse((await readTextFile(`${appHome()}/mods/mh-copy/patterns.json`)) ?? "[]");
     const chosen = shared("mh-copy.hints") ?? {};
-    const ids = every.filter((p) => chosen[p.id] ?? p.on).map((p) => p.id);
+    const ids = every.filter((p) => chosen[p.id] ?? (p.on && (!p.needs || shared(p.needs)))).map((p) => p.id);
     const r = await hc(["run", "--json", "--bg", "--rm", "--no-parent", "--", await nodejs(), `${appHome()}/mods/mh-copy/fingers.mjs`, `${tmp}/screen.json`, `${tmp}/result.json`, JSON.stringify(ids), String(size.cols), String(size.rows)]);
     let address = null;
     try {

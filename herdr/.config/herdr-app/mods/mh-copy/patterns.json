@@ -57,7 +57,8 @@
     "label": "Jira issue keys",
     "example": "ETU-12345",
     "on": true,
-    "regex": "(?<![\\w/.-])(?!(?:UTF|SHA|ISO|AES|RFC|CVE|TLS|HTTP|MD|X)-)([A-Z][A-Z0-9]{1,9}-[1-9]\\d*)(?!\\w|\\.\\d)"
+    "needs": "mh-jira",
+    "regex": "(?<![\\w/.-])(?!(?:UTF|SHA|ISO|AES|RFC|CVE|TLS|HTTP|MD)-)([A-Z][A-Z0-9_]*-\\d+)(?!\\w|\\.\\d)"
   },
   {
     "id": "email",

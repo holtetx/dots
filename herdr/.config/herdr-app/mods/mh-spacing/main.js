@@ -111,11 +111,13 @@ function bars(root, mode) {
   frame.header = { ...(frame.header ?? shared("mh-spacing.header") ?? HEADER), reveal: mode };
 }
 
-const isOn = (p) => shared(HINTS)?.[p.id] ?? p.on;
+// Same default as mh-copy: a pattern with `needs` is on only where that mh-state key is set.
+const byDefault = (p) => Boolean(p.on && (!p.needs || shared(p.needs)));
+const isOn = (p) => shared(HINTS)?.[p.id] ?? byDefault(p);
 
 function toggle(p) {
   const { [p.id]: _, ...rest } = shared(HINTS) ?? {};
-  setShared(HINTS, isOn(p) === p.on ? { ...rest, [p.id]: !p.on } : rest);
+  setShared(HINTS, isOn(p) === byDefault(p) ? { ...rest, [p.id]: !byDefault(p) } : rest);
 }
 
 export default class Spacing extends View {

@@ -427,7 +427,7 @@ function key(view, e, cx) {
     }
   }
   if (e.key === "w" && it?.url?.includes("/pull/")) return toggleWatch(it.url), true;
-  if (e.key === "y" && it?.url) return copy(cx, jiraKeyOf(it.url) ?? it.url, (note) => (view.note = note)), true;
+  if (e.key === "y" && it?.url) return copyRef(view, cx, it.url), true;
   if (e.key === "g" || e.key === "G") return edge(view, m.shift || e.key === "G"), true;
   const dir = { h: "left", left: "left", j: "down", down: "down", k: "up", up: "up", l: "right", right: "right" }[e.key];
   if (!dir) return false;
@@ -436,9 +436,10 @@ function key(view, e, cx) {
 }
 
 // y on the board and in the preview: a Jira key, else the URL.
-export function copy(cx, text, say) {
+export function copyRef(view, cx, url) {
+  const text = jiraKeyOf(url) ?? url;
   cx.write_to_clipboard(text);
-  say(`Copied ${text}`);
+  view.note = `Copied ${text}`;
 }
 
 // Read once, then kept here: render asks on every live data change.
