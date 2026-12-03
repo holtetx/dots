@@ -69,6 +69,7 @@
             {
               "id": "main",
               "type": "block",
+              "background": "canvas",
               "content": {
                 "tab": "active",
                 "pane": {
@@ -82,13 +83,22 @@
                     "color": "accent"
                   },
                   "veil": 0.3,
-                  "radius": 12,
+                  "corners": {
+                    "radii": [
+                      12,
+                      12,
+                      12,
+                      12
+                    ],
+                    "outside": "canvas"
+                  },
                   "gap": 8,
                   "lone": true,
                   "header": {
                     "content": {
                       "mod": "mh-pane"
                     },
+                    "program_background": true,
                     "height": 36,
                     "position": "top",
                     "reveal": "always"
@@ -108,14 +118,20 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "files"
+                        "mod": "files",
+                        "props": {
+                          "bare": true
+                        }
                       }
                     },
                     {
                       "id": "changes",
                       "type": "block",
                       "content": {
-                        "mod": "changes"
+                        "mod": "changes",
+                        "props": {
+                          "bare": true
+                        }
                       }
                     },
                     {

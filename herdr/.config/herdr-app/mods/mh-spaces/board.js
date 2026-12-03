@@ -8,7 +8,7 @@ import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
-import { BLUE, CLAUDE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraItem } from "./jira.js";
+import { BLUE, CLAUDE, GREEN, PRIORITY_COLOR, RED, TYPE_COLOR, YELLOW, branchOf, foldKey, hue, initials, jiraItem, jiraKeyOf } from "./jira.js";
 import { bindPanelKeys, button, chip, darkOf, frame, helpKey, keyPanel, panelKeys, spinner } from "./pixel.js";
 import { track, trackKey } from "./stats.js";
 import { toggleWatch, watchButton } from "./watch.js";
@@ -427,11 +427,18 @@ function key(view, e, cx) {
     }
   }
   if (e.key === "w" && it?.url?.includes("/pull/")) return toggleWatch(it.url), true;
+  if (e.key === "y" && it?.url) return copyRef(view, cx, it.url), true;
   if (e.key === "g" || e.key === "G") return edge(view, m.shift || e.key === "G"), true;
   const dir = { h: "left", left: "left", j: "down", down: "down", k: "up", up: "up", l: "right", right: "right" }[e.key];
   if (!dir) return false;
   move(view, dir);
   return true;
+}
+
+export function copyRef(view, cx, url) {
+  const text = jiraKeyOf(url) ?? url;
+  cx.write_to_clipboard(text);
+  view.note = `Copied ${text}`;
 }
 
 // Read once, then kept here: render asks on every live data change.
@@ -928,8 +935,8 @@ function helpPanel(tab, t, dark) {
   const keys = [
     ["h j k l", "move; on a stack, l and h open and fold it"], ["^D ^U ^J ^K", "scroll"], ["g G", "first, last"], ["/", "search"],
     ...(tab.github
-      ? [["space", "preview"], ["↵", "sessions"], ["^↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["b", "show or hide Dependabot"]]
-      : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["n", "new issue"], ["space", "preview"], ["↵", "sessions"], ["^↵", "open in Jira"]]),
+      ? [["space", "preview"], ["↵", "sessions"], ["^↵", "open on GitHub"], ["⌥↵", "linked items"], ["z", "fold or open a stack"], ["w", "watch the PR in the sidebar, or stop"], ["y", "copy the URL"], ["b", "show or hide Dependabot"]]
+      : [["z", "fold or open a column"], ["s", "change status"], ["a", "assign to me, or unassign"], ["y", "copy the key"], ["n", "new issue"], ["space", "preview"], ["↵", "sessions"], ["^↵", "open in Jira"]]),
     ["tab, 1-9", "next tab, a tab"], ["r", "refresh"], ["esc", "close"],
   ];
   const marks = tab.github

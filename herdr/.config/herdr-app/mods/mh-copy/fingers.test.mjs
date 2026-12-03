@@ -31,6 +31,18 @@ assert.deepStrictEqual(skills, [
   ["path", "~/dots/keys.json:12"],
 ]);
 
+// Jira keys, also at the start of a branch name; not in URLs, paths or UTF-8 and SHA-256.
+const jira = find(
+  ["ETU-12345-short-description on ETU-7.", "https://x.atlassian.net/browse/ETU-9 UTF-8 SHA-256 ~/w/ETU-3/a.js"],
+  patterns(["url", "path", "jira"]),
+).map((m) => [m.kind, m.text]);
+assert.deepStrictEqual(jira, [
+  ["url", "https://x.atlassian.net/browse/ETU-9"],
+  ["path", "~/w/ETU-3/a.js"],
+  ["jira", "ETU-12345"],
+  ["jira", "ETU-7"],
+]);
+
 // The same text gets one label; the lowest line is labelled first.
 const labels = hints([{ row: 0, start: 0, text: "a" }, { row: 2, start: 0, text: "b" }, { row: 1, start: 0, text: "a" }]);
 assert.deepStrictEqual([...labels], [["b", "s"], ["a", "d"]]);

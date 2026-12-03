@@ -1,6 +1,6 @@
 // The Jira tab's data: one board, the previewed issue, status moves and new issues (AGENTS.local.md, "Jira tab on the board").
 
-import { exec, shared } from "herdr";
+import { exec, setShared, shared } from "herdr";
 import { adfBlocks, adfToMd, avatarOf, byColumn, columnsOf, issueOf, jiraItem, jiraKeyOf, linksOf, textToAdf, validBoard, validKey, validProject, validSite } from "./jira.js";
 
 export const jiraSettings = () => {
@@ -34,6 +34,7 @@ async function readItem(cfg) {
   if (!f.email || !f.credential) throw new Error("The 1Password item has no email or credential.");
   if (!validSite(f.site)) throw new Error("The 1Password item's site must look like name.atlassian.net.");
   if (!validBoard(f.board)) throw new Error("The 1Password item's board must be a number.");
+  setShared("jira.site", f.site);
   return { site: f.site, board: f.board, header: `Basic ${btoa(`${f.email}:${f.credential}`)}` };
 }
 

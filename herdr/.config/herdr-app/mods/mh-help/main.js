@@ -59,7 +59,7 @@ const DESCRIBE = {
   "layout.toggle:sidebar": [PANES, "Show or hide the sidebar"],
 
   "mh-tabs.copy-mode": [COPY, "Copy mode: vim keys over the screen and history"],
-  "mh-tabs.fingers": [COPY, "Hints: copy a hash, path or URL from the screen"],
+  "mh-tabs.fingers": [COPY, "Hints: copy a hash, path, URL or Jira key from the screen"],
   "mod.open:mh-scroll": [COPY, "Scroll mode: vim keys scroll the terminal"],
   "send:\u0001": [COPY, "Send ctrl-a to the program"],
 

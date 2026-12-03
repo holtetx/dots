@@ -58,6 +58,9 @@ const RUNNING = "mh-copy.fingers";
 const githubRepo = (remote) => (remote ?? "").trim().match(/(?:github\.com[:/]|^git@[^:/\s]+:)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/)?.slice(1).join("/") ?? null;
 const short = (text) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
 
+// Same default as mh-spacing: a pattern with `needs` is on only where that mh-state key is set.
+const byDefault = (p) => Boolean(p.on && (!p.needs || shared(p.needs)));
+
 // Where Ctrl+hint goes: { target } to `open`, or { why } it can't. Only web links open;
 // a path is shown in Finder (`open -R`), as screen text could name an app or a script.
 async function openable({ text, kind }, cwd, on) {
@@ -72,6 +75,10 @@ async function openable({ text, kind }, cwd, on) {
     if (!repo) return { why: "this folder has no GitHub remote" };
     if (kind === "github") return { target: `https://github.com/${repo}/issues/${text.slice(1)}` };
     return { target: `https://github.com/${repo}/commit/${text}` };
+  }
+  if (kind === "jira") {
+    const site = shared("jira.site");
+    return site ? { target: `https://${site}/browse/${text}` } : { why: "the board's Jira tab hasn't loaded in this run" };
   }
   if (on) return { why: `it's a path on ${on}` };
   let path = text.replace(/(:\d+){1,2}$/, "").replace(/^~(?=\/|$)/, home());
@@ -96,7 +103,7 @@ async function fingers(cx, { terminal, pane, cwd }) {
     const size = JSON.parse((await hc(["get", terminal, "--json"])).stdout);
     const every = JSON.parse((await readTextFile(`${appHome()}/mods/mh-copy/patterns.json`)) ?? "[]");
     const chosen = shared("mh-copy.hints") ?? {};
-    const ids = every.filter((p) => chosen[p.id] ?? p.on).map((p) => p.id);
+    const ids = every.filter((p) => chosen[p.id] ?? byDefault(p)).map((p) => p.id);
     const r = await hc(["run", "--json", "--bg", "--rm", "--no-parent", "--", await nodejs(), `${appHome()}/mods/mh-copy/fingers.mjs`, `${tmp}/screen.json`, `${tmp}/result.json`, JSON.stringify(ids), String(size.cols), String(size.rows)]);
     let address = null;
     try {
