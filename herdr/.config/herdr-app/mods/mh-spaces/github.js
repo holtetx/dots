@@ -158,6 +158,12 @@ export async function scanAgent(sid, on) {
   return urls;
 }
 
+// The arguments of repository(...) for "owner/name".
+export const repoArgs = (repo) => {
+  const [owner, name] = repo.split("/");
+  return `owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}`;
+};
+
 export async function graphql(fields) {
   const r = await exec("gh", ["api", "graphql", "-f", `query=query { ${fields} }`], { timeout: 30000 });
   // A missing PR or repo is an error beside the rest of the data, and gh exits 1.

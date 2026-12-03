@@ -154,6 +154,15 @@ Choices the owner made. Do not change them without a question.
 - Images: `curl` downloads them into `mh-cache/preview` in Herdr's folder (`image()` reads only there; git ignores it). Only GitHub hosts, and for Jira user pictures (board cards and preview) only Gravatar and Atlassian's public avatar host (`avatarOf` in `jira.js`). Pictures on the Jira site itself need a login: those users get initials. Files older than 30 days are deleted. Videos open in the browser.
 - Herdr's `fs/promises` has no working `rename`: use `mv`.
 
+## Workflows (`ctrl-a W`)
+
+- `mods/mh-spaces/workflows.js`, an mh-spaces overlay `{ workflows: true }`: pick a repo (the shown space's first, then `boardRepos()`; any `owner/repo` typed by hand), then a workflow with `workflow_dispatch`, then its form as on github.com: "Use workflow from" (the repo's 100 newest branches, type to filter) and each input (text, number, checkbox, choice and environment chips), with its defaults.
+- One GraphQL query per repo: default branch, branches, environments and the files in `.github/workflows` on HEAD. Plus `gh api .../actions/workflows` to leave out disabled ones. Nothing is cached: a new workflow shows at once.
+- The YAML is read by macOS's own `/usr/bin/ruby` (Psych). `RUBY` in `dispatch.js` walks the node tree and keeps every value as text, as GitHub's YAML 1.2 does: plain `YAML.load` makes `on`, `yes` and `no` booleans and refuses dates. Test: `node mods/mh-spaces/dispatch.test.mjs`.
+- Another branch: the form reads the workflow's inputs from that branch, as the web does, and keeps what was typed.
+- Only `⌘↵` or the Run button runs it (`gh workflow run <file> -R <repo> --ref <branch> -f name=value` for every input). `↵` in the form goes to the next field: there are prd deploys. After the run, `o` opens it on GitHub.
+- Not done: tags as refs, run history, re-run.
+
 ## Lunch (`ctrl-a l`)
 
 - `mods/mh-lunch`: this week's dishes in a canteen from `api.izy.as` (header `Building-Id`). The canteen is `mh-lunch` in `mh-state.json`: `{ "canteen": "<id>", "building": "<id>" }`, strings of digits, set by hand on the work Mac only. Without it (the home Mac) `ctrl-a l` and the palette entry close at once, and the key list leaves the key out. Without a `week` the API gives the current week. Today is a large card, past days are dimmed.

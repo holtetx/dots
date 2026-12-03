@@ -67,6 +67,7 @@ const DESCRIBE = {
   "mh-tabs.board": [BOARD, "Board: open PRs and issues of my repos"],
   "mh-tabs.pr": [BOARD, "The space's PR: status and CI checks, in the side panel"],
   "mh-tabs.watch": [BOARD, "Watch the space's PR in the sidebar, or stop"],
+  "mh-tabs.workflows": [BOARD, "Run a GitHub workflow by hand, with its inputs"],
   "mh-tabs.link": [BOARD, "Link a PR or issue to the focused agent"],
   "mh-tabs.link-space": [BOARD, "Link a PR or issue to the space"],
 
@@ -183,7 +184,7 @@ const OBVIOUS = new Set(["app.quit", "app.hide", "app.hide_others", "window.mini
 const obvious = (r) => r.group === TERMINAL || r.actions.every((a) => OBVIOUS.has(a));
 
 // The dialog a key opens, where that dialog logs its own keys: the key's command and the dialog log under different names.
-const AREA = { "mh-tabs.board": "mh-spaces.board", "mh-tabs.tasks": "mh-sessions.tasks", "mh-tabs.link": "mh-spaces.link", "mh-tabs.copy-mode": "mh-copy.copy", "mod.open:mh-sessions": "mh-sessions.search", "mh-tabs.usage": "mh-usage" };
+const AREA = { "mh-tabs.board": "mh-spaces.board", "mh-tabs.tasks": "mh-sessions.tasks", "mh-tabs.link": "mh-spaces.link", "mh-tabs.copy-mode": "mh-copy.copy", "mod.open:mh-sessions": "mh-sessions.search", "mh-tabs.usage": "mh-usage", "mh-tabs.workflows": "mh-spaces.workflows" };
 const areaOf = (a) => AREA[a] ?? (a.startsWith("mod.open:") ? a.slice(9) : null);
 
 // Uses per feature, by how they were seen; made once per log read, so render does no work per log line.
