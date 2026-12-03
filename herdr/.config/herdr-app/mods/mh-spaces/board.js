@@ -435,7 +435,6 @@ function key(view, e, cx) {
   return true;
 }
 
-// y on the board and in the preview: a Jira key, else the URL.
 export function copyRef(view, cx, url) {
   const text = jiraKeyOf(url) ?? url;
   cx.write_to_clipboard(text);

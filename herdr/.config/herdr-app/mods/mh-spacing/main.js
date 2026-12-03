@@ -91,9 +91,7 @@ function spacing(root, values) {
   const area = areaOf(root);
   if (frame) {
     frame.gap = values.gap;
-    // corners, not radius: Herdr ignores pane corners on a frame with a radius.
-    delete frame.radius;
-    frame.corners = { outside: "canvas", ...frame.corners, radii: Array(4).fill(values.gap > 0 ? 12 : 0) };
+    if (frame.corners) frame.corners.radii = Array(4).fill(values.gap > 0 ? 12 : 0);
   }
   if (area) {
     area.gap = values.gap;
@@ -113,7 +111,7 @@ function bars(root, mode) {
   frame.header = { ...(frame.header ?? shared("mh-spacing.header") ?? HEADER), reveal: mode };
 }
 
-// Same default as mh-copy: a pattern with `needs` is on only where that mh-state key is set.
+// Same default as mh-copy (byDefault): a pattern with `needs` is on only where that mh-state key is set.
 const byDefault = (p) => Boolean(p.on && (!p.needs || shared(p.needs)));
 const isOn = (p) => shared(HINTS)?.[p.id] ?? byDefault(p);
 
