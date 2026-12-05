@@ -160,7 +160,7 @@ Choices the owner made. Do not change them without a question.
 - One GraphQL query per repo: default branch, branches, environments and the files in `.github/workflows` on HEAD. Plus `gh api .../actions/workflows` to leave out disabled ones. Nothing is cached: a new workflow shows at once.
 - The YAML is read by macOS's own `/usr/bin/ruby` (Psych). `RUBY` in `dispatch.js` walks the node tree and keeps every value as text, as GitHub's YAML 1.2 does: plain `YAML.load` makes `on`, `yes` and `no` booleans and refuses dates. Test: `node mods/mh-spaces/dispatch.test.mjs`.
 - Another branch: the form reads the workflow's inputs from that branch, as the web does, and keeps what was typed.
-- Only `⌘↵` or the Run button runs it (`gh workflow run <file> -R <repo> --ref <branch> -f name=value` for every input). `↵` in the form goes to the next field: there are prd deploys. After the run, `o` opens it on GitHub.
+- Only `⌘↵` or the Run button runs it (`gh workflow run <file> -R <repo> --ref <branch> -f name=value` for every input). `↵`, `tab` and `↓↑` move between fields (`^J ^K` too, but not in a text field); `↵` stops at the last field and says `⌘↵` runs: there are prd deploys. A spinner shows while it loads or starts (`view.loading`, `view.busy`). After the run, `o` opens it on GitHub.
 - Not done: tags as refs, run history, re-run.
 
 ## Lunch (`ctrl-a l`)

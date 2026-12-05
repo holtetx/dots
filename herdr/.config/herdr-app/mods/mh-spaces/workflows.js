@@ -7,7 +7,7 @@ import { props, closeOverlay, exec, theme, shared, spaces, focused } from "herdr
 import { boardRepos } from "./board-data.js";
 import { graphql, open, repoArgs } from "./github.js";
 import { RUBY, carry, dispatchOf, matches, problem, runArgs, runUrl, workflowsOf } from "./dispatch.js";
-import { action, button, frame, helpKey, keyPanel } from "./pixel.js";
+import { action, button, frame, helpKey, keyPanel, spinner } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -98,14 +98,17 @@ function pick(view, cx) {
     view.repo = it;
     view.data = null;
     view.note = `Reading ${it}'s workflows…`;
+    view.loading = true;
     cx.spawn(async (cx) => {
       try {
         const data = await loadRepo(it);
         if (view.repo !== it) return;
+        view.loading = false;
         view.data = data;
         view.note = data.workflows.length ? "" : `${it} has no workflow that can run by hand (workflow_dispatch).`;
       } catch (e) {
         if (view.repo !== it) return;
+        view.loading = false;
         view.note = String(e?.message ?? e);
         view.failed = true;
       }
@@ -139,6 +142,7 @@ function useBranch(view, ref, cx) {
   if (!view.missing) view.typed = values(view);
   view.ref = ref;
   view.missing = `Reading ${flow.file} on ${ref}…`;
+  view.loading = true;
   setFields(view, []);
   cx.spawn(async (cx) => {
     let inputs = null;
@@ -149,6 +153,7 @@ function useBranch(view, ref, cx) {
       error = String(e?.message ?? e);
     }
     if (view.flow !== flow || view.ref !== ref) return;
+    view.loading = false;
     view.missing = error || (inputs ? "" : `${flow.file} can't run by hand on ${ref}: the branch, the file or its workflow_dispatch isn't there.`);
     setFields(view, carry(inputs ?? [], view.typed));
     cx.notify();
@@ -162,7 +167,7 @@ function setFields(view, inputs) {
     if (f.type === "environment" && f.options.length && !f.options.includes(f.value)) f.value = f.options[0];
     if (isText(f)) {
       f.state = InputState.new({ placeholder: f.required ? "Required" : "", value: String(f.value) });
-      f.state.on("submit", (e, cx) => { trackSubmit("mh-spaces.workflows", e); e.secondary ? run(view, cx) : go(view, view.stop + 1); cx.notify(); });
+      f.state.on("submit", (e, cx) => { trackSubmit("mh-spaces.workflows", e); e.secondary ? run(view, cx) : next(view); cx.notify(); });
     }
     return f;
   });
@@ -178,6 +183,20 @@ function go(view, stop) {
   (fieldAt(view) ?? view.handle).focus();
   view.scroll.scroll_to_item(view.stop);
 }
+
+// ↵ goes to the next field, but never wraps to the branch row: ↵ ↵ ↵ must not look like it runs.
+function next(view) {
+  if (view.stop < view.fields.length) return go(view, view.stop + 1);
+  if (view.busy || view.failed) return;
+  view.note = "⌘↵ runs the workflow.";
+  view.failed = false;
+}
+
+const moveOf = (e) => {
+  const m = e.modifiers;
+  const ctrl = m.control && !m.platform && !m.alt && !m.shift;
+  return e.key === "down" || (ctrl && (e.key === "j" || e.key === "n")) ? 1 : e.key === "up" || (ctrl && (e.key === "k" || e.key === "p")) ? -1 : 0;
+};
 
 function run(view, cx) {
   if (view.busy) return;
@@ -218,9 +237,11 @@ function run(view, cx) {
 function back(view) {
   if (view.step === "repo" || view.url) return closeOverlay(props().overlay);
   if (view.step === "branch") return toForm(view, 0);
+  // A read or run still going ends unseen: its callback sees view.repo, view.flow or view.token changed.
+  view.loading = view.busy = false;
   if (view.step === "form") {
     setFields(view, []);
-    view.token = null;
+    view.token = view.flow = null;
     return toList(view, "workflow");
   }
   view.repo = null;
@@ -233,9 +254,8 @@ function key(view, e, cx) {
   trackKey("mh-spaces.workflows", e, Boolean(field));
   if (helpKey(view, e, field, !field?.value())) return true;
   if (e.key === "escape") return back(view), true;
+  const by = moveOf(e);
   if (view.step !== "form") {
-    const ctrl = m.control && !m.platform && !m.alt && !m.shift;
-    const by = e.key === "down" || (ctrl && (e.key === "j" || e.key === "n")) ? 1 : e.key === "up" || (ctrl && (e.key === "k" || e.key === "p")) ? -1 : 0;
     const n = items(view).length;
     if (!by || !n) return false;
     view.at = (view.at + by + n) % n;
@@ -243,10 +263,12 @@ function key(view, e, cx) {
     return true;
   }
   if (e.key === "enter" && m.platform) return run(view, cx), true;
+  // ^K and the rest edit text in a field; ↓↑ have nothing to do there.
+  if (by && (!field || e.key === "up" || e.key === "down")) return go(view, view.stop + by), true;
   if (view.url && (e.key === "o" || e.key === "enter")) return run(view, cx), true;
   if (field || m.control || m.alt || m.platform) return false;
   if (view.stop === 0) return (e.key === "enter" || e.key === "space") && (toList(view, "branch"), true);
-  if (e.key === "enter") return go(view, view.stop + 1), true;
+  if (e.key === "enter") return next(view), true;
   const f = view.fields[view.stop - 1];
   if (f.type === "boolean") return e.key === "space" && ((f.value = !f.value), true);
   const step = { h: -1, left: -1, l: 1, right: 1 }[e.key];
@@ -259,7 +281,10 @@ export function workflowsRender(view) {
   const t = theme();
   const tab = (by) => (_e, cx) => view.help || view.step !== "form" || (go(view, view.stop + by), cx.notify());
   const titles = { repo: "RUN WORKFLOW", workflow: `RUN WORKFLOW IN ${view.repo}`, branch: "USE WORKFLOW FROM", form: view.flow?.name };
-  const note = view.note && div().flex_none().text_color(view.failed ? t.blocked : t.muted).child(view.note);
+  const status = (text, spin, color) => h_flex().gap(7).items_center().text_color(color)
+    .when(spin, (el) => el.child(spinner(12).text_color(t.accent))).child(div().flex_1().min_w(0).child(text));
+  // In the form, view.loading is the branch read, which shows in its own row.
+  const note = view.note && status(view.note, view.busy || (view.step !== "form" && view.loading), view.failed ? t.blocked : t.muted).flex_none();
   const root = v_flex()
     .id("workflows")
     .track_focus(view.handle)
@@ -319,6 +344,7 @@ export function workflowsRender(view) {
   const chips = (stop, f) => h_flex().flex_wrap().gap(6).children(f.options.map((o, i) =>
     button(div(), t, f.value === o).id(`opt-${stop}-${i}`).flex_none().px(9).py(4).cursor_pointer().text_size(12)
       .text_color(f.value === o ? t.foreground : t.muted)
+      .when(f.value === o && view.stop === stop, (el) => el.border_color(t.accent))
       .when(f.value !== o, (el) => el.hover((s) => s.text_color(t.foreground)))
       .on_click((_e, cx) => { f.value = o; go(view, stop); cx.notify(); }).child(o)));
   const check = (stop, f) => h_flex().id(`check-${stop}`).gap(8).items_center().cursor_pointer()
@@ -338,7 +364,7 @@ export function workflowsRender(view) {
     .child(v_flex().id("flow-form").flex_1().min_h(0).gap(4).overflow_y_scrollbar().track_scroll(view.scroll)
       .child(block(0, "Use workflow from", "", false, branch))
       .children(fields)
-      .when(Boolean(view.missing), (el) => el.child(div().p(8).text_color(t.dim).child(view.missing)))
+      .when(Boolean(view.missing), (el) => el.child(status(view.missing, view.loading, t.dim).p(8)))
       .when(!view.missing && !view.fields.length, (el) => el.child(div().p(8).text_color(t.dim).child("This workflow has no inputs."))))
     .when(Boolean(note), (el) => el.child(note))
     .child(h_flex().flex_none().gap(8).items_center()
@@ -346,7 +372,7 @@ export function workflowsRender(view) {
       .child(action(t, "flow-back", view.url ? "Close" : "Back", false, () => back(view)))
       .child(action(t, "flow-run", view.url ? "Open run" : view.busy ? "Starting…" : "Run workflow", true, (_e, cx) => run(view, cx))))
     .when(Boolean(view.help), (el) => el.child(keyPanel(t, [["KEYS", [
-      ["tab ⇧tab ↵", "next, previous field"], ["↵ space", "change the branch, on its row"], ["h l ← →", "choose an option"],
+      ["tab ⇧tab ↵ ↓↑ ^J ^K", "next, previous field"], ["↵ space", "change the branch, on its row"], ["h l ← →", "choose an option"],
       ["space", "turn a checkbox on or off"], ["⌘↵", "run the workflow, from anywhere"], ["o", "open the run, after it started"],
       ["?", "this list, in an empty field"], ["esc", "back to the workflows"],
     ]]])));
