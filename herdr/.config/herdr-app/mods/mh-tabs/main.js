@@ -4,7 +4,7 @@ import { button } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
-import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge } from "herdr";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -39,10 +39,11 @@ function label(tab, lead, given) {
 
 // Space and agent next/prev, as the sidebar lists them (shared("spaces.order"): folders'
 // spaces, but those folded away).
-function spaceOrder() {
-  const ids = spaces().map((s) => s.id);
+function spaceOrder(all = spaces()) {
+  const ids = all.map((s) => s.id);
+  const known = new Set(ids);
   const listed = shared("spaces.order");
-  return Array.isArray(listed) && listed.length ? listed.filter((id) => ids.includes(id)) : ids;
+  return Array.isArray(listed) && listed.length ? listed.filter((id) => known.has(id)) : ids;
 }
 
 function step(order, current, by) {
@@ -65,6 +66,27 @@ function testToast() {
     { title: "Sample error toast", body: "Something failed.", level: "error" },
   ].filter(Boolean);
   notify(kinds[sample++ % kinds.length]);
+}
+
+// When the shown space closes, Herdr picks another by its own history. Show the
+// one below it in the sidebar instead (the one above when it was last), from the
+// order the sidebar had before the close. A remote space whose machine dropped
+// was not closed: it comes back with the connection, so it is left to Herdr.
+let before = { space: null, order: [], machine: null };
+function followClose(all, active) {
+  let next;
+  const gone = before.space && !all.some((s) => s.id === before.space);
+  const closed = gone && (!before.machine || machines().find((m) => m.name === before.machine)?.layout === "ready");
+  if (closed) {
+    const ids = new Set(all.map((s) => s.id));
+    const i = before.order.indexOf(before.space);
+    if (i >= 0) next = [...before.order.slice(i + 1), ...before.order.slice(0, i).reverse()].find((id) => ids.has(id));
+  }
+  before = active ? { space: active, order: spaceOrder(all), machine: all.find((s) => s.id === active).machine } : { space: null, order: [], machine: null };
+  if (next && next !== active) {
+    track("mh-tabs.close.follow", "auto");
+    run("space.select", { id: next });
+  }
 }
 
 // A visit moves a space up the sidebar, so a run of steps keeps the order it started with.
@@ -216,7 +238,9 @@ export default class Tabs extends View {
       this.badge = blocked;
       setBadge(blocked ? String(blocked) : null);
     }
-    const space = spaces().find(p => p.active);
+    const all = spaces();
+    const space = all.find(p => p.active);
+    followClose(all, space?.id);
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
