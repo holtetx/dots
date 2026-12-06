@@ -42,9 +42,12 @@ run UserPromptSubmit "<task-notification>done</task-notification>"
 run UserPromptSubmit "<LoginForm> crashes"
 turn "ok"
 [ -z "$(label)" ] || fail "renamed before 3 more prompts"
+turn "/implement 277"
+[ -n "$(label)" ] || fail "no rename on a slash command"
+grep -q "<LoginForm> crashes" "$tmp/prompt" && ! grep -q "task-notification" "$tmp/prompt" || fail "notices dropped, pasted tags kept: $(cat "$tmp/prompt")"
+turn "a"; turn "b"
 turn "now the banner"
 [ -n "$(label)" ] || fail "no rename after 3 more prompts"
-grep -q "<LoginForm> crashes" "$tmp/prompt" && ! grep -q "task-notification" "$tmp/prompt" || fail "notices dropped, pasted tags kept: $(cat "$tmp/prompt")"
 
 # A long session: the first prompt and the latest 5, not the ones between.
 for p in p5 p6 p7 p8 p9 p10; do turn "$p"; done
