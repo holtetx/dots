@@ -33,7 +33,9 @@ esac
 
 [ "$was" = "$session" ] || exit 0
 n=$(wc -l <"$prompts" | tr -d ' ')
-[ "$n" -gt 0 ] && { [ "$last" -eq 0 ] || [ $((n - last)) -ge 3 ]; } || exit 0
+# Every 3 prompts, or sooner on a slash command, which usually starts a new task (/triage, then /implement).
+new=$(tail -n +$((last + 1)) "$prompts")
+[ "$n" -gt "$last" ] && { [ "$last" -eq 0 ] || [ $((n - last)) -ge 3 ] || grep -q '^"/' <<<"$new"; } || exit 0
 echo "$session $n" >"$state"
 
 name_it() {
@@ -60,7 +62,8 @@ The latest prompts matter most: name where the session is now, not where it star
 If the latest prompts only wrap up (yes, merge it, stop, clean up), name the work they wrap up.
 Leave out the repo name: the sidebar shows it.
 When the work is about one issue or PR, start with its key: #277 on GitHub, or the Jira key, such as AB-123.
-Take the key from the branch or the prompts, never guess one, and leave it out when the work spans several
+Take the key from the prompts, or from the branch when the prompts are about that work: several sessions
+share one checkout, so its branch can belong to another session. Never guess one, and leave it out when the work spans several
 or the latest prompts have moved on from the issue the first prompt named.
 Sentence case, no quotes, no trailing period. Answer with the name only.
 
