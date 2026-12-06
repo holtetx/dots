@@ -45,7 +45,7 @@ All `mh-state.json` keys, their shape and which Mac needs them: README.md in dot
 | Which Claude session had which links | herdr-core doc `mh-tasks`, shared as `shared("tasks.sessions")` | mh-spaces (`history.mjs` reads the transcripts) |
 | Watched PRs (`{ prs: { url: { seen?, snooze? } } }`) | herdr-core doc `mh-watch` on this Mac | `mods/mh-spaces/watch.js`. Other copies ask through `shared("watch.ask")`. |
 | Space folders | herdr-core doc `mh-folders` | mh-spaces only. Other mods ask through `shared("space-folders.ask")`. |
-| Session title | label `mh.description` | `herdr-title.sh` hook (Haiku, after the first prompt and every 3), or skills with `hc label` |
+| Session title | label `mh.description` | `herdr-title.sh` hook (Sonnet, after the first prompt and every 3), or skills with `hc label` |
 | SSH: 1Password reference, Claude's folder (`mh-ssh`) | `mh-state.json` | by hand, on the work Mac only |
 | Jira board (`mh-jira`), lunch canteen (`mh-lunch`) | `mh-state.json` | by hand, on the work Mac only |
 | Which space is an SSH space | label `mh.ssh=<host>` on its ssh terminal | `mods/mh-ssh` |
