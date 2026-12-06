@@ -210,7 +210,7 @@ export default class Spaces extends View {
     if (command === "tasks") setShared("tasks.overlay", shared("tasks.overlay") ? closeOverlay(shared("tasks.overlay")) : openOverlay({ mod: "mh-sessions", kind: "dialog", width: 680, height: 0.7, props: { tasks: true } }));
     if (command === "new-session") this.newSession();
     if (command === "workflows") setShared("workflows.overlay", shared("workflows.overlay") ? closeOverlay(shared("workflows.overlay")) : openOverlay({ mod: "mh-spaces", kind: "dialog", width: 620, height: 0.75, props: { workflows: true } }));
-    if (command === "watch") toggleWatch(spacePr(focused()?.space ?? spaces().find((s) => s.active)?.id));
+    if (command === "watch") toggleWatch(spacePr(focused()?.space ?? spaces().find((s) => s.active)?.id, shared("github") ?? {}));
     if (command !== "link" && command !== "link-space") return;
     const space = focused()?.space ?? spaces().find((s) => s.active)?.id;
     openLinks(space, command === "link" ? agents().find((a) => a.focused && a.space === space)?.address : null);
@@ -750,6 +750,7 @@ export default class Spaces extends View {
       if (mine.length) unexpanded[a.address] = mine;
     }
     const unread = Object.fromEntries(Object.entries(this.unread).filter(([k, u]) => !(this.dismissed[k] >= u.at)));
+    this.unreadShown = unread;
     const gh = { items: this.items, agents: this.agentLinks, branches, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
     const text = JSON.stringify(gh);
     if (text !== this.published) {
@@ -1223,7 +1224,7 @@ export default class Spaces extends View {
             .when(Boolean(where), (el) => el.tooltip(where)))
           .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
           .child(div().flex_1())
-          .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, t, `gh-${w.id}`, () => openLinks(w.id))))
+          .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
           .when(w.tabs.length > 1, (el) => el.child(this.tabDots(w, t)))
           .when(Boolean(sign), (el) => el.child(sign)),
       )

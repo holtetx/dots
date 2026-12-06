@@ -148,8 +148,8 @@ function refresh(view, cx, force) {
 }
 
 // Every item the board knows: the sidebar's, then its own.
-function known() {
-  const items = { ...(shared("github")?.items ?? {}) };
+function known(gh) {
+  const items = { ...(gh.items ?? {}) };
   for (const p of memory.data.prs?.prs ?? []) items[p.url] = p;
   for (const i of memory.data.issues?.issues ?? []) items[i.url] = i;
   return items;
@@ -157,11 +157,11 @@ function known() {
 
 // Each Claude session's links (as the tasks list has them): those mh-tasks kept, and the
 // running ones' now.
-function sessionLinks() {
+function sessionLinks(gh) {
   const out = new Map();
   const put = (key, url) => (out.get(key) ?? out.set(key, new Set()).get(key)).add(url);
   for (const [id, e] of Object.entries(shared("tasks.sessions") ?? {})) for (const u of e.links ?? []) put(id, u);
-  const direct = shared("github")?.shown?.direct ?? {};
+  const direct = gh.shown?.direct ?? {};
   for (const t of terminals()) {
     const sid = t.state === "live" && t.labels?.["claude.session"];
     if (!sid) continue;
@@ -172,7 +172,7 @@ function sessionLinks() {
 }
 
 // links: url -> Map(url -> why it's linked); sessions: url -> how many sessions had it.
-function graphOf(items) {
+function graphOf(items, gh) {
   const links = new Map();
   const add = (a, b, why) => {
     if (!a || !b || a === b) return;
@@ -186,7 +186,7 @@ function graphOf(items) {
     }
   }
   const sessions = new Map();
-  for (const urls of sessionLinks().values()) {
+  for (const urls of sessionLinks(gh).values()) {
     for (const a of urls) {
       sessions.set(a, (sessions.get(a) ?? 0) + 1);
       for (const b of urls) add(a, b, "same session");
@@ -577,8 +577,9 @@ const branchMark = (last, t) =>
     .child(div().absolute().left(2).top(0).w(1).h(last ? 7 : 14).bg(t.dim))
     .child(div().absolute().left(2).top(7).w(6).h(1).bg(t.dim));
 
+// view.unread: set by boardRender, once per draw.
 function prRow(view, p, i, on, t, dark) {
-  const unread = shared("github")?.unread?.[prKey(p)];
+  const unread = view.unread?.[prKey(p)];
   // A folded stack's root speaks for the PRs it hides, in its own columns.
   const hid = p.folded ? p.kids : [];
   const nums = (l) => l.map((k) => `#${k.number}`).join(", ");
@@ -855,8 +856,10 @@ export function boardRender(view) {
   const tabs = tabsOf();
   const tab = tabs.find((x) => x.id === memory.tab) ?? tabs[0];
   memory.tab = tab.id;
-  const items = known();
-  const model = { tab, items, graph: graphOf(items) };
+  const github = shared("github") ?? {}; // once per draw: see unreadOf in github.js
+  view.unread = github.unread;
+  const items = known(github);
+  const model = { tab, items, graph: graphOf(items, github) };
   model.sections = sectionsOf(tab, view.text);
   if (tab.id === "jira") jiraModel(model);
   else listModel(model);
