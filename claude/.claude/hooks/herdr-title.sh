@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code hook: names the session for Herdr's sidebar. UserPromptSubmit keeps the session's
-# prompts; at Stop, after the first prompt and then every 3, Haiku names the work from the latest
+# prompts; at Stop, after the first prompt and then every 3, Sonnet names the work (with its issue or Jira key) from the latest
 # ones and sets the terminal's mh.description label, which the space row, toasts and cmd-k show over
 # Claude's own title (set once, from the first prompt). herdr-activity.sh clears it at SessionEnd.
 # HERDR_TITLE_FG=1 names in the foreground (for the test).
@@ -22,7 +22,9 @@ was="" last=0
 case "$event" in
 UserPromptSubmit)
   [ "$was" = "$session" ] || { echo "$session 0" >"$state"; : >"$prompts"; }
-  jq -c '.prompt // "" | gsub("\n"; " ") | .[0:400] | select(length > 0)' <<<"$input" >>"$prompts"
+  # Task notices and subagent messages arrive as prompts too (<task-notification>, <agent-message>...): skip those
+  # wrappers, not every prompt that starts with "<", such as a pasted <LoginForm>.
+  jq -c '.prompt // "" | gsub("\n"; " ") | .[0:400] | select(length > 0 and (test("^<(task-notification|agent-message|system-reminder|bash-|command-|local-command-)") | not))' <<<"$input" >>"$prompts"
   exit 0
   ;;
 Stop) ;;
@@ -35,8 +37,10 @@ n=$(wc -l <"$prompts" | tr -d ' ')
 echo "$session $n" >"$state"
 
 name_it() {
-  local recent reply where raw title
-  recent=$(tail -6 "$prompts" | jq -r '"- " + .')
+  local first recent reply where raw title
+  # The first prompt (usually the task: "implement 277") and the latest 5, apart.
+  first=$(jq -rs '.[0] // ""' "$prompts")
+  recent=$(jq -rs '.[1:][-5:] | if length > 0 then "Latest prompts, oldest first:\n" + (map("- " + .) | join("\n")) else "" end' "$prompts")
   # The latest reply: read the transcript from the end and stop at the first assistant text.
   reply=$(tail -r "$transcript" 2>/dev/null | jq -r 'select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text] | join(" ") | select(length > 0) | gsub("\n"; " ") | .[0:600]' 2>/dev/null | head -1)
   where=$(git -C "$cwd" rev-parse --show-toplevel --abbrev-ref HEAD 2>/dev/null | sed '1s|.*/||' | paste -sd ' ' -)
@@ -46,22 +50,28 @@ name_it() {
   # the session, so no text goes anywhere the session did not already send it.
   # A failed call (no login, no network) prints its error on stdout: keep the old name then.
   # No apostrophes in the prompt: bash 3.2 misreads them in a heredoc inside $(...).
-  raw=$(env -u HC_TERMINAL_ID claude -p --safe-mode --model haiku --no-session-persistence --tools "" 2>/dev/null <<EOF
+  # Sonnet, not Haiku: Haiku named a side question in the prompt as the task about 1 time in 3.
+  raw=$(env -u HC_TERMINAL_ID claude -p --safe-mode --model sonnet --no-session-persistence --tools "" 2>/dev/null <<EOF
 Name this coding session for a sidebar: 2 to 5 words saying what is being worked on now.
+Name the task the person asked for, not an example, side question or issue they mention along the way.
+The prompts say what the task is. The reply is background: use it only when the prompts say too little (yes, do it).
 Name the subject (the feature, bug or question), not the tool, skill, command or file used to work on it.
 The latest prompts matter most: name where the session is now, not where it started.
 If the latest prompts only wrap up (yes, merge it, stop, clean up), name the work they wrap up.
-Leave out the repo name and issue or PR numbers: the sidebar shows them.
+Leave out the repo name: the sidebar shows it.
+When the work is about one issue or PR, start with its key: #277 on GitHub, or the Jira key, such as AB-123.
+Take the key from the branch or the prompts, never guess one, and leave it out when the work spans several
+or the latest prompts have moved on from the issue the first prompt named.
 Sentence case, no quotes, no trailing period. Answer with the name only.
 
 Repo and branch: ${where:-unknown}
-The person's prompts, oldest first:
+First prompt of the session: $first
 $recent
 
-Claude's latest reply (start): $reply
+Latest reply from Claude (start): $reply
 EOF
 ) || return 0
-  title=$(sed -E -n '1{s/^[[:space:]"'\''`*#]+//; s/[[:space:]"'\''`*.]+$//; p;}' <<<"$raw")
+  title=$(sed -E -n '1{s/^[[:space:]"'\''`*]+//; s/^#+[[:space:]]+//; s/[[:space:]"'\''`*.]+$//; p;}' <<<"$raw")
   [ -n "$title" ] && [ "$(wc -w <<<"$title")" -le 8 ] || return 0
   hc label "$HC_TERMINAL_ID" "mh.description=${title:0:60}" >/dev/null 2>&1
 }

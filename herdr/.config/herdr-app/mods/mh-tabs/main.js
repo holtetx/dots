@@ -4,7 +4,7 @@ import { button } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
-import { spaces, panes, agents, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge } from "herdr";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -20,18 +20,21 @@ function togglePanel(id) {
 // Same as mh-spaces/title.js (mods can't import each other): drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 
-// A tab Herdr named (unnamed, or after its program) follows its agent's live
-// title, as the sidebar rows do; a name the person gave stays.
-function label(tab, lead) {
+// A tab Herdr named (unnamed, or after its program) follows its agent's session title
+// (mh.description) or live title, as the sidebar rows do; a name the person gave stays.
+// given() reads the label only for a tab that follows its agent.
+function label(tab, lead, given) {
   const prog = lead?.program?.name;
   const base = tab.named ? tab.name : prog ?? "Terminal";
-  if (!lead?.program?.agent) return base;
+  if (!lead?.program?.agent || (tab.named && tab.name !== prog)) return base;
+  const title = given();
+  if (title) return title;
   const live = clean(lead.title);
   // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
   // No spaces, so a slash command ("/review-all with x") is a title, not a path.
   const path = /^(?:[~/]|[A-Za-z]:\\)\S*$/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
-  return (tab.name === prog || !tab.named) && telling ? live : base;
+  return telling ? live : base;
 }
 
 // Space and agent next/prev, as the sidebar lists them (shared("spaces.order"): folders'
@@ -228,7 +231,7 @@ export default class Tabs extends View {
     const item = (c, i) => {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = lead?.program;
-      const name = label(c, lead);
+      const name = label(c, lead, () => terminals().find((k) => k.address === lead.terminal)?.labels?.["mh.description"]?.trim());
       return h_flex().id(`tab-${c.id}`).h(26).px(10).gap(7).items_center().flex_none().rounded(10).border_1().text_size(12.5)
         .border_color(c.active ? LAVENDER + "4d" : "#00000000").when(c.active, el => el.bg(LAVENDER + "29").font_medium())
         // A rename or status dot on this or an earlier tab can push the active one out.

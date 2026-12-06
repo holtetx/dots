@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run: bash claude/.claude/hooks/herdr-title.test.sh
 # Feeds herdr-title.sh prompts and Stop events, with stub hc and claude, and checks when it names
-# the session, what it asks Haiku, how it runs Haiku, and the mh.description label it sets.
+# the session, what it asks the model, how it runs it, and the mh.description label it sets.
 set -eu
 hook="$(cd "$(dirname "$0")" && pwd)/herdr-title.sh"
 tmp=$(mktemp -d)
@@ -17,7 +17,7 @@ cat >"$tmp/.local/bin/claude" <<EOF
 #!/bin/sh
 printf '%s\n' "\$@" >"$tmp/claude.args"
 cat >"$tmp/prompt"
-echo '  "**RSVP deadline banner.**"'
+echo '  "**#277 RSVP deadline banner.**"'
 echo 'a second line'
 EOF
 chmod +x "$tmp/.local/bin/"*
@@ -33,15 +33,22 @@ label() { sed -n 's/^mh\.description=//p' "$tmp/hc.args" 2>/dev/null; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 turn $'Read the\nAGENTS.md'
-[ "$(label)" = "RSVP deadline banner" ] || fail "first turn label: '$(label)'"
-grep -qx -- "- Read the AGENTS.md" "$tmp/prompt" || fail "prompt lines: $(cat "$tmp/prompt")"
-grep -q "latest reply (start): Latest reply\.$" "$tmp/prompt" || fail "reply: $(cat "$tmp/prompt")"
+[ "$(label)" = "#277 RSVP deadline banner" ] || fail "first turn label: '$(label)'"
+grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" || fail "prompt lines: $(cat "$tmp/prompt")"
+grep -q "Latest reply from Claude (start): Latest reply\.$" "$tmp/prompt" || fail "reply: $(cat "$tmp/prompt")"
 grep -qx -- "--safe-mode" "$tmp/claude.args" && grep -qx -- "--tools" "$tmp/claude.args" || fail "claude not isolated: $(cat "$tmp/claude.args")"
 
-turn "ok"; turn "go on"
+run UserPromptSubmit "<task-notification>done</task-notification>"
+run UserPromptSubmit "<LoginForm> crashes"
+turn "ok"
 [ -z "$(label)" ] || fail "renamed before 3 more prompts"
 turn "now the banner"
 [ -n "$(label)" ] || fail "no rename after 3 more prompts"
+grep -q "<LoginForm> crashes" "$tmp/prompt" && ! grep -q "task-notification" "$tmp/prompt" || fail "notices dropped, pasted tags kept: $(cat "$tmp/prompt")"
+
+# A long session: the first prompt and the latest 5, not the ones between.
+for p in p5 p6 p7 p8 p9 p10; do turn "$p"; done
+grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" && ! grep -q "LoginForm" "$tmp/prompt" && grep -qx -- "- p10" "$tmp/prompt" || fail "window: $(cat "$tmp/prompt")"
 
 # A new session in the same terminal starts over: named after its first prompt.
 turn "something else" s2
