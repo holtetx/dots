@@ -319,7 +319,7 @@ export function kinds(urls, items, unread, t, id, many) {
           markRead([it]);
           open(lead, cx);
         })
-        .map((el) => marks(el, it, s, g.some((u) => unreadOf(items[u], unread)), t))
+        .map((el) => marks(el, it, s, g.some((u) => unreadOf(its[u], unread)), t))
         .when(g.length > 1, (el) => el.child(String(g.length)));
     }));
 }

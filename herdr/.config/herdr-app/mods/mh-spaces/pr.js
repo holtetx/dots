@@ -85,7 +85,7 @@ export function prInit(view, cx) {
 
 function tick(view, cx) {
   if (!shown()) return;
-  const url = view.url; // prRender's, which follows the focused space
+  const url = spacePr(focused()?.space, shared("github") ?? {});
   const d = url ? view.prs[url] : null;
   if (url && !view.busy && Date.now() - (d?.at ?? 0) >= EVERY) load(view, url, cx);
   // A running check's time goes up.

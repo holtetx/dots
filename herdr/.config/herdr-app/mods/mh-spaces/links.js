@@ -34,7 +34,8 @@ export function linkInit(view, cx) {
   const s = spaceOf();
   if (!s) return;
   const mates = agents().filter((a) => a.space === s.id);
-  nameJira([...(shared("github.links")?.[s.id] ?? []), ...mates.flatMap((a) => [...(shared("github.agent-links")?.[a.address] ?? []), ...(shared("github")?.agents?.[a.address] ?? [])])], cx);
+  const kept = shared("github.agent-links") ?? {}, found = shared("github")?.agents ?? {};
+  nameJira([...(shared("github.links")?.[s.id] ?? []), ...mates.flatMap((a) => [...(kept[a.address] ?? []), ...(found[a.address] ?? [])])], cx);
   // The latest from its machine, once the sidebar has moved this screen's own links there.
   const [on] = split(s.id);
   if ((shared("github.links.moved") ?? []).includes(on ?? "")) {
