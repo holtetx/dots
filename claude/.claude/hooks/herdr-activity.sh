@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code hook: keeps Herdr's claude.running label (format: AGENTS.local.md in herdr-app) and clears the claude.* labels at SessionEnd.
+# Claude Code hook: keeps Herdr's claude.running label (format: AGENTS.local.md in herdr-app) and clears the claude.* labels and herdr-title.sh's name at SessionEnd.
 set -u
 [ -n "${HC_TERMINAL_ID:-}" ] || exit 0
 PATH="$HOME/.local/bin:$PATH:/usr/bin:/opt/homebrew/bin:/usr/local/bin"
@@ -68,8 +68,8 @@ Relabel)
   relabel
   ;;
 SessionEnd)
-  hc label "$HC_TERMINAL_ID" claude.context= claude.context_size= claude.session= claude.cwd= claude.running= >/dev/null 2>&1
-  rm -rf "$dir/$HC_TERMINAL_ID.context" "$run" "$run.lock"
+  hc label "$HC_TERMINAL_ID" claude.context= claude.context_size= claude.session= claude.cwd= claude.running= mh.description= >/dev/null 2>&1
+  rm -rf "$dir/$HC_TERMINAL_ID.context" "$dir/$HC_TERMINAL_ID.title" "$dir/$HC_TERMINAL_ID.prompts" "$run" "$run.lock"
   ;;
 esac
 exit 0
