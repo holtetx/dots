@@ -96,8 +96,8 @@ function team(t) {
 }
 
 // For mh-tabs' PR button: the panel's answer when newer than the sidebar's poll. Badges show no CI after a merge either.
-function publishCi(id) {
-  const url = spacePr(id), it = shared("github")?.items?.[url], fresh = shared("pr.fresh");
+function publishCi(id, gh) {
+  const url = spacePr(id, gh), it = gh.items?.[url], fresh = shared("pr.fresh");
   const ci = !url || FINAL.has(it?.state) ? null : fresh?.url === url && fresh.at > (it?.at ?? 0) ? fresh.state : it?.ci ?? null;
   const state = ci === "skipped" ? "passed" : ci;
   if ((shared("pr.ci") ?? null) !== state) setShared("pr.ci", state);
@@ -106,13 +106,14 @@ function publishCi(id) {
 export function barRender(view) {
   const t = theme();
   const id = focused()?.space;
-  publishCi(id);
+  // Read once per draw: each shared("github") copies every PR and issue.
+  const gh = shared("github") ?? {};
+  publishCi(id, gh);
   const g = shared("git.spaces")?.[id];
   const bar = h_flex().size_full().px(12).gap(16).items_center().overflow_hidden().bg(t.chrome).text_size(11.8).text_color(t.muted);
   const crew = team(t);
   if (!g) return bar.child(div().flex_1()).when(Boolean(crew), (el) => el.child(crew));
   const d = view.diff[JSON.stringify([g.machine, g.top])];
-  const gh = shared("github") ?? {};
   const prs = prsOf(id, gh);
   const icon = (path) => svg(path).size(13).flex_none().text_color(t.dim);
   return bar
@@ -145,7 +146,7 @@ export function barRender(view) {
     })
     .child(div().flex_1())
     .children(prs.map((u, i) => h_flex().min_w(0).flex_shrink(1).gap(6).items_center()
-      .child(badge(u, gh.items ?? {}, t, `bar-pr-${i}`))
+      .child(badge(u, gh.items ?? {}, t, `bar-pr-${i}`, gh.unread ?? {}))
       .child(div().min_w(0).max_w(280).truncate().child(gh.items?.[u]?.title ?? ""))))
     .when(Boolean(crew), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(crew));
 }

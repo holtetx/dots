@@ -51,11 +51,15 @@ const REVIEW = {
 
 export const prKey = (it) => (it?.kind === "pr" && it.repo && it.number ? `${it.repo}#${it.number}`.toLowerCase() : null);
 const reviewOf = (it) => (it && GH[it.state] && !FINAL.has(it.state) ? REVIEW[it.review] ?? null : null);
-const unreadOf = (it) => shared("github")?.unread?.[prKey(it)] ?? null;
+// `unread`: shared("github").unread. Read it once and pass it in: each shared("github") is a fresh copy
+// of every PR and issue (over 100 KB), and a row of badges asking per badge made the sidebar too slow to draw.
+const unreadNow = () => shared("github")?.unread ?? {};
+const unreadOf = (it, unread) => unread[prKey(it)] ?? null;
 
 // The PRs opened from a badge: their news is read, until there's newer (mh-spaces keeps it).
 export function markRead(its) {
-  const read = its.map((it) => [prKey(it), unreadOf(it)]).filter(([, u]) => u).map(([key, u]) => ({ key, at: u.at }));
+  const unread = unreadNow();
+  const read = its.map((it) => [prKey(it), unreadOf(it, unread)]).filter(([, u]) => u).map(([key, u]) => ({ key, at: u.at }));
   if (read.length) setShared("github.read.ask", [...(shared("github.read.ask") ?? []), ...read]);
 }
 
@@ -93,8 +97,8 @@ export function unknown(url, at) {
   return { kind: m?.[2] === "issues" ? "issue" : "pr", url, repo: m?.[1] ?? "", number: Number(m?.[3]) || null, title: "", state: "unknown", at, links: [] };
 }
 
-function tipOf(it, s) {
-  return [it.key ?? `${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it) && "New activity", it.title].filter(Boolean).join(" · ");
+function tipOf(it, s, unread) {
+  return [it.key ?? `${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it, unread) && "New activity", it.title].filter(Boolean).join(" · ");
 }
 
 export const prsOf = (id, gh) => (gh.shown?.spaces?.[id] ?? []).filter((u) => (gh.items?.[u] ?? unknown(u, 0)).kind === "pr");
@@ -117,8 +121,8 @@ export function reviewsOf(n) {
   };
 }
 
-export function spacePr(id) {
-  const gh = shared("github") ?? {};
+// `gh`: shared("github"), when the caller has it already.
+export function spacePr(id, gh = shared("github") ?? {}) {
   const g = shared("git.spaces")?.[id];
   return (g && branchPr(id, g, gh)?.url) || (prsOf(id, gh).find((u) => gh.items?.[u]?.state === "open") ?? null);
 }
@@ -266,7 +270,7 @@ function marks(el, it, s, news, t) {
 }
 
 // A state-colored icon with its number, for the link dialog; a click opens the link.
-export function badge(url, items, t, id) {
+export function badge(url, items, t, id, unread = unreadNow()) {
   const it = items[url] ?? unknown(url, 0);
   const s = GH[it.state];
   return h_flex()
@@ -277,19 +281,19 @@ export function badge(url, items, t, id) {
     .text_size(11)
     .text_color(colorOf(s, t))
     .cursor_pointer()
-    .tooltip(tipOf(it, s))
+    .tooltip(tipOf(it, s, unread))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.badge", "click"); markRead([it]); open(url, cx); })
-    .map((el) => marks(el, it, s, Boolean(unreadOf(it)), t))
+    .map((el) => marks(el, it, s, Boolean(unreadOf(it, unread)), t))
     .child(String(it.key ?? it.number ?? "?"));
 }
 
 // One icon per kind (PR, issue, Jira), in the state of the one most worth a
 // look (open before done, known before unknown, news first), with how many when more
 // than one. A click opens the link, or calls `many` (the link dialog) when there are several.
-export function kinds(urls, items, t, id, many) {
+export function kinds(urls, items, t, id, many, unread = unreadNow()) {
   const its = Object.fromEntries(urls.map((u) => [u, items[u] ?? unknown(u, 0)]));
-  const rank = (u) => (!GH[its[u].state] ? 4 : FINAL.has(its[u].state) ? 2 : 0) + (unreadOf(its[u]) ? 0 : 1);
+  const rank = (u) => (!GH[its[u].state] ? 4 : FINAL.has(its[u].state) ? 2 : 0) + (unreadOf(its[u], unread) ? 0 : 1);
   const groups = ["pr", "issue", "jira"].map((kind) => urls.filter((u) => its[u].kind === kind)).filter((g) => g.length);
   return h_flex()
     .flex_none()
@@ -307,7 +311,7 @@ export function kinds(urls, items, t, id, many) {
         .text_size(11)
         .text_color(colorOf(s, t))
         .cursor_pointer()
-        .tooltip(g.map((u) => tipOf(its[u], GH[its[u].state])).join("\n"))
+        .tooltip(g.map((u) => tipOf(its[u], GH[its[u].state], unread)).join("\n"))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => {
           cx.stop_propagation();
@@ -316,7 +320,7 @@ export function kinds(urls, items, t, id, many) {
           markRead([it]);
           open(lead, cx);
         })
-        .map((el) => marks(el, it, s, g.some((u) => unreadOf(items[u])), t))
+        .map((el) => marks(el, it, s, g.some((u) => unreadOf(items[u], unread)), t))
         .when(g.length > 1, (el) => el.child(String(g.length)));
     }));
 }

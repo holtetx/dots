@@ -578,7 +578,7 @@ const branchMark = (last, t) =>
     .child(div().absolute().left(2).top(7).w(6).h(1).bg(t.dim));
 
 function prRow(view, p, i, on, t, dark) {
-  const unread = shared("github")?.unread?.[prKey(p)];
+  const unread = view.unread?.[prKey(p)];
   // A folded stack's root speaks for the PRs it hides, in its own columns.
   const hid = p.folded ? p.kids : [];
   const nums = (l) => l.map((k) => `#${k.number}`).join(", ");
@@ -780,6 +780,8 @@ function listBody(view, t, dark) {
   const children = [];
   const childOf = [];
   const login = memory.data[tab.id]?.login ?? "";
+  // Once per draw, for prRow: each shared("github") copies every PR and issue.
+  view.unread = shared("github")?.unread ?? {};
   let n = 0;
   const short = (name) => name.split("/").pop();
   for (const sec of sections) {

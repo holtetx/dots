@@ -750,6 +750,7 @@ export default class Spaces extends View {
       if (mine.length) unexpanded[a.address] = mine;
     }
     const unread = Object.fromEntries(Object.entries(this.unread).filter(([k, u]) => !(this.dismissed[k] >= u.at)));
+    this.shownUnread = unread; // the rows' badges read it here, not from shared("github")
     const gh = { items: this.items, agents: this.agentLinks, branches, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
     const text = JSON.stringify(gh);
     if (text !== this.published) {
@@ -1223,7 +1224,7 @@ export default class Spaces extends View {
             .when(Boolean(where), (el) => el.tooltip(where)))
           .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
           .child(div().flex_1())
-          .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, t, `gh-${w.id}`, () => openLinks(w.id))))
+          .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, t, `gh-${w.id}`, () => openLinks(w.id), this.shownUnread)))
           .when(w.tabs.length > 1, (el) => el.child(this.tabDots(w, t)))
           .when(Boolean(sign), (el) => el.child(sign)),
       )

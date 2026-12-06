@@ -237,10 +237,11 @@ function helpList(t, dark) {
 export function prRender(view) {
   const t = theme(), dark = darkOf(t);
   const id = focused()?.space;
-  const url = spacePr(id);
+  // Read once per draw: each shared("github") copies every PR and issue.
+  const gh = shared("github") ?? {};
+  const url = spacePr(id, gh);
   view.url = url;
   const d = url ? view.prs[url] : null;
-  const gh = shared("github") ?? {};
   const hasKeys = view.handle.is_focused();
   const note = (text, color = t.dim) => div().px(16).py(6).text_color(color).child(text);
   view.rows = url ? rowsOf(view, url, d?.checks ?? []) : [];
@@ -262,7 +263,7 @@ export function prRender(view) {
     .when(!url, (el) => el.child(note("No PR for this space.")))
     .when(Boolean(url), (el) => el
       .child(h_flex().flex_none().px(16).pb(6).gap(8).items_center()
-        .child(badge(url, gh.items ?? {}, t, "pr-badge"))
+        .child(badge(url, gh.items ?? {}, t, "pr-badge", gh.unread ?? {}))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(gh.items?.[url]?.title ?? ""))
         .child(watchButton(url, t, "pr-watch")))
       .when(Boolean(d?.status), (el) => el.child(statusLines(d.status, t, dark)))
