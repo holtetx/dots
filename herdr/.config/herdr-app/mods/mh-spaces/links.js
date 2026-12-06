@@ -229,7 +229,7 @@ export function linkRender(view) {
   const linkedRow = (r, i) => base(r, i)
     .when(r.hidden, (el) => el.opacity(0.5))
     .on_click((_e, cx) => { track("mh-spaces.link.open-click", "click"); open(r.url, cx); })
-    .child(div().min_w(64).flex_none().child(badge(r.url, items, t, `link-badge-${r.url}`, gh.unread ?? {})))
+    .child(div().min_w(64).flex_none().child(badge(r.url, items, gh.unread, t, `link-badge-${r.url}`)))
     .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(titleOf(r.url, items)))
     .child(div().flex_none().max_w(160).truncate().text_size(11).text_color(t.dim).child(r.hidden ? `hidden · ${r.from}` : r.from))
     .child(div().id(`drop-${r.url}`).flex_none().p(2).rounded(6).text_color(t.dim)
@@ -239,7 +239,7 @@ export function linkRender(view) {
       .child(svg(`mods/workspace-chrome/${r.hidden ? "plus" : "x"}.svg`).size(12)));
   const openRow = (r, i) => base(r, i)
     .on_click((_e, cx) => { track("mh-spaces.link.link-click", "click"); link(view, r.pr, cx); cx.notify(); })
-    .child(div().w(64).flex_none().child(badge(r.url, { [r.url]: r.pr }, t, `open-badge-${r.url}`, gh.unread ?? {})))
+    .child(div().w(64).flex_none().child(badge(r.url, { [r.url]: r.pr }, gh.unread, t, `open-badge-${r.url}`)))
     .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.pr.title))
     .child(div().flex_none().max_w(200).truncate().text_size(11).text_color(t.dim).child(r.pr.mine ? r.pr.branch : `${r.pr.author} · ${r.pr.branch}`));
   const header = (label) => h_flex().h(26).px(8).pt(6).flex_none().items_center().text_size(11).font_semibold().text_color(t.dim).child(label);

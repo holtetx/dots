@@ -51,14 +51,13 @@ const REVIEW = {
 
 export const prKey = (it) => (it?.kind === "pr" && it.repo && it.number ? `${it.repo}#${it.number}`.toLowerCase() : null);
 const reviewOf = (it) => (it && GH[it.state] && !FINAL.has(it.state) ? REVIEW[it.review] ?? null : null);
-// `unread`: shared("github").unread. Read it once and pass it in: each shared("github") is a fresh copy
-// of every PR and issue (over 100 KB), and a row of badges asking per badge made the sidebar too slow to draw.
-const unreadNow = () => shared("github")?.unread ?? {};
-const unreadOf = (it, unread) => unread[prKey(it)] ?? null;
+// `unread`: shared("github").unread, read once per draw by the caller. Each shared("github") is a fresh
+// copy of every PR and issue (over 100 KB): read per badge, it made the sidebar too slow to draw.
+const unreadOf = (it, unread) => unread?.[prKey(it)] ?? null;
 
 // The PRs opened from a badge: their news is read, until there's newer (mh-spaces keeps it).
 export function markRead(its) {
-  const unread = unreadNow();
+  const unread = shared("github")?.unread;
   const read = its.map((it) => [prKey(it), unreadOf(it, unread)]).filter(([, u]) => u).map(([key, u]) => ({ key, at: u.at }));
   if (read.length) setShared("github.read.ask", [...(shared("github.read.ask") ?? []), ...read]);
 }
@@ -121,8 +120,8 @@ export function reviewsOf(n) {
   };
 }
 
-// `gh`: shared("github"), when the caller has it already.
-export function spacePr(id, gh = shared("github") ?? {}) {
+// `gh`: shared("github").
+export function spacePr(id, gh) {
   const g = shared("git.spaces")?.[id];
   return (g && branchPr(id, g, gh)?.url) || (prsOf(id, gh).find((u) => gh.items?.[u]?.state === "open") ?? null);
 }
@@ -270,7 +269,7 @@ function marks(el, it, s, news, t) {
 }
 
 // A state-colored icon with its number, for the link dialog; a click opens the link.
-export function badge(url, items, t, id, unread = unreadNow()) {
+export function badge(url, items, unread, t, id) {
   const it = items[url] ?? unknown(url, 0);
   const s = GH[it.state];
   return h_flex()
@@ -291,7 +290,7 @@ export function badge(url, items, t, id, unread = unreadNow()) {
 // One icon per kind (PR, issue, Jira), in the state of the one most worth a
 // look (open before done, known before unknown, news first), with how many when more
 // than one. A click opens the link, or calls `many` (the link dialog) when there are several.
-export function kinds(urls, items, t, id, many, unread = unreadNow()) {
+export function kinds(urls, items, unread, t, id, many) {
   const its = Object.fromEntries(urls.map((u) => [u, items[u] ?? unknown(u, 0)]));
   const rank = (u) => (!GH[its[u].state] ? 4 : FINAL.has(its[u].state) ? 2 : 0) + (unreadOf(its[u], unread) ? 0 : 1);
   const groups = ["pr", "issue", "jira"].map((kind) => urls.filter((u) => its[u].kind === kind)).filter((g) => g.length);

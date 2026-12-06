@@ -43,9 +43,9 @@ function tick(view, cx) {
   const id = focused()?.space;
   const g = shared("git.spaces")?.[id];
   if (!g) return;
-  const pr = prBase(id, g);
   const key = JSON.stringify([g.machine, g.top]);
   if (view.diffBusy.has(key) || Date.now() - (view.diffAt[key] ?? 0) < EVERY) return;
+  const pr = prBase(id, g);
   view.diffBusy.add(key);
   view.diffAt[key] = Date.now();
   cx.spawn(async (cx) => {
@@ -106,8 +106,7 @@ function publishCi(id, gh) {
 export function barRender(view) {
   const t = theme();
   const id = focused()?.space;
-  // Read once per draw: each shared("github") copies every PR and issue.
-  const gh = shared("github") ?? {};
+  const gh = shared("github") ?? {}; // once per draw: see unreadOf in github.js
   publishCi(id, gh);
   const g = shared("git.spaces")?.[id];
   const bar = h_flex().size_full().px(12).gap(16).items_center().overflow_hidden().bg(t.chrome).text_size(11.8).text_color(t.muted);
@@ -146,7 +145,7 @@ export function barRender(view) {
     })
     .child(div().flex_1())
     .children(prs.map((u, i) => h_flex().min_w(0).flex_shrink(1).gap(6).items_center()
-      .child(badge(u, gh.items ?? {}, t, `bar-pr-${i}`, gh.unread ?? {}))
+      .child(badge(u, gh.items ?? {}, gh.unread, t, `bar-pr-${i}`))
       .child(div().min_w(0).max_w(280).truncate().child(gh.items?.[u]?.title ?? ""))))
     .when(Boolean(crew), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(crew));
 }
