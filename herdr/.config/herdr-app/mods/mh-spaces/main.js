@@ -1586,7 +1586,8 @@ export default class Spaces extends View {
       .child(div().text_color(tint ?? (w.active ? t.foreground : t.muted)).when(Boolean(tint), (el) => el.font_bold())
         .when(w.status === "working", (el) => el.loop("opacity", { from: 0.5, to: 1, period: 1400 }))
         .when(w.status === "blocked", (el) => el.loop("opacity", { from: 0.3, to: 1, period: 700 }))
-        .child(String(n))));
+        // Not by colour alone: a blocked one also carries a "!".
+        .child(w.status === "blocked" ? `${n}!` : String(n))));
   }
 
   render() {

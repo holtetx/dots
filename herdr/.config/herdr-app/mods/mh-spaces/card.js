@@ -1,9 +1,11 @@
 // The card a sidebar row shows when the pointer rests on it: what the row has no room for.
-// A HoverCard, not an overlay: it never takes the keyboard or a click meant for the row.
+// It stays open under the pointer (cardHover in main.js), and its lines can be clicked: a link opens in the
+// browser, an agent is shown, a subagent or shell is followed, a port opens in the browser.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { home, readTextFile } from "herdr";
+import { exec, home, readTextFile, run } from "herdr";
+import { track } from "./stats.js";
 import { WORDS, chip, darkOf, frame, mark } from "./pixel.js";
 import { CHECK_LOOK, FINAL, GH, badge, colorOf } from "./github.js";
 import { GREEN, RED, YELLOW } from "./jira.js";
@@ -46,6 +48,11 @@ const subBranch = (view, it) => {
   return b && !b.startsWith("worktree-agent-") ? alias(b, view.hide) : null;
 };
 
+// A line of the card that does something on a click.
+const press = (el, id, t, what, act) => el.id(id).px(4).mx(-4).rounded(4).cursor_pointer().hover((s) => s.bg(t.hover))
+  .on_click((_e, cx) => { cx.stop_propagation(); track(`mh-spaces.card.${what}`, "click"); act(cx); });
+const browse = (url) => (cx) => cx.spawn(async () => { await exec("open", [url]).catch(() => null); });
+
 const head = (t, text) => div().pt(4).text_size(10).font_semibold().text_color(t.dim).child(text);
 
 // r: the row (main.js); g: the git it shows.
@@ -55,7 +62,7 @@ export function spaceCard(view, r, g, t) {
   const here = view.homes[w.machine ?? ""];
   const folder = g?.top ?? r.g?.top ?? w.folder;
   const urls = view.links?.get(w.id) ?? [];
-  const running = mine.flatMap((a) => view.running.get(a.address) ?? []);
+  const running = mine.flatMap((a) => (view.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
   const context = (a) => Number(view.labels.get(a.address)?.["claude.context"]);
   return frame(v_flex(), t.input, t.popover).w(340).p(10).gap(4).shadow_md().text_size(11.5).text_color(t.muted)
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(view.label(w)))
@@ -72,7 +79,7 @@ export function spaceCard(view, r, g, t) {
       const it = view.items[u];
       const [word, color] = it ? review(it, t) : ["", t.dim];
       const ci = it?.kind === "pr" && !FINAL.has(it.state) ? CHECK_LOOK[it.ci] : null;
-      return h_flex().gap(6).items_center().min_w(0)
+      return press(h_flex().gap(6).items_center().min_w(0), `card-link-row-${w.id}-${i}`, t, "link", browse(u))
         .child(badge(u, view.items, view.unreadShown, t, `card-link-${w.id}-${i}`))
         .child(div().flex_1().min_w(0).truncate().child(it?.title ?? u))
         .when(Boolean(word), (el) => el.child(div().flex_none().text_color(color).child(word)))
@@ -84,7 +91,7 @@ export function spaceCard(view, r, g, t) {
       const recap = a.status !== "working" && view.recaps.get(a.address);
       const sign = mark(a.status, t, 11);
       return [
-        h_flex().gap(6).items_center().min_w(0)
+        press(h_flex().gap(6).items_center().min_w(0), `card-agent-${w.id}-${a.address}`, t, "agent", () => run("agent.focus", { terminal: a.address }))
           .child(h_flex().w(12).flex_none().justify_center().when(Boolean(sign), (el) => el.child(sign)).when(!sign, (el) => el.child(div().size(5).rounded(3).bg(t.idle ?? t.dim))))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(view.agentName(a) ?? a.address))
           .child(div().flex_none().text_color(a.status === "idle" ? t.dim : t[a.status]).child(WORDS[a.status]))
@@ -93,9 +100,9 @@ export function spaceCard(view, r, g, t) {
         prompt && h_flex().pl(18).gap(5).min_w(0).child(div().flex_none().text_color(t.dim).child("❯")).child(div().min_w(0).truncate().child(prompt)),
       ].filter(Boolean);
     })))
-    .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).map((it) => h_flex().gap(6).min_w(0)
+    .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).map((it, i) => press(h_flex().gap(6).min_w(0), `card-running-${w.id}-${i}`, t, "running", (cx) => view.follow(w, it, cx))
       .child(div().w(12).flex_none().text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
       .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(it.file)?.name ?? it.name))
       .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(subBranch(view, it) ?? it.detail))))))
-    .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => chip(`:${p}`, t.accent)))));
+    .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => press(chip(`:${p}`, t.accent), `card-port-${w.id}-${p}`, t, "port", browse(`http://localhost:${p}`))))));
 }
