@@ -78,6 +78,23 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - The layout keeps the `mh-spaces` sidebar as a rail (44 px) with the footer: another layout starts its mods fresh, and the sidebar copy is what publishes titles' git, PRs and folders (`shared("git.places")`, `shared("github")`, `shared("space-folders")`); the footer syncs `mh-state.json`. Do not remove them from it.
 - No side panel there: the tab bar hides FILES, CHANGES and PR. Pane commands (split, zoom) fail while the agent block has the keyboard; `cmd-w` then closes the tab.
 
+## Back and forward (`‹ ›` in the tab bar, `cmd-ctrl-,` / `cmd-ctrl-.`)
+
+- `mh-tabs` keeps the last 50 spaces and tabs shown, in memory (`mods/mh-tabs/nav.js`, test: `node --test mods/mh-tabs/nav.test.mjs`). Back shows the one before, forward undoes it; a new place drops what was forward. Entries whose space or tab is gone are skipped. A move is two commands (space, then tab), so what shows in between is not recorded (`pending`).
+- The mouse's side buttons do the same, but only over the tab bar and the sidebar (the sidebar sends `mh-tabs.back-mouse`). A mod sees presses on its own elements only: over a terminal the side buttons go to the program in it. Herdr has no way around that.
+
+## Unread (blue dot on a row, `N unread` in the git bar, `ctrl-a n`)
+
+- A space is unread when one of its agents is `done` (Herdr: finished while you were not looking; looking at it makes it `idle`), or one of its terminals has the label `mh.unread` (the space menu's Mark unread writes the time; `hc label <t> mh.unread=1` works too). `mods/mh-spaces/unread.js`, test: `node --test mods/mh-spaces/unread.test.mjs`.
+- The sidebar copy removes the label when its space becomes the shown one, so a mark on the shown space stays until you come back to it. The label is on the core terminal: it survives a restart and every window sees it.
+- The sidebar publishes `shared("mh.unread")` (`[{ space, at, terminal, by }]`, the longest wait first). `mh-tabs.unread-next` and the git bar's `N unread` go to the first that is not shown.
+
+## Hover card and recap (sidebar rows)
+
+- Resting the pointer on a row for 400 ms shows a card beside the sidebar (`mods/mh-spaces/card.js`): title, folder, branch with ahead/behind, each link with its review word and CI, each agent with status, context fill, recap and its latest prompt, and what runs under it. It is a gpui `HoverCard`, not an overlay: it takes no keyboard and no click, and it closes when the pointer leaves. The margins on its content put it beside the row instead of over the rows below; there is no anchor for that. The row's title and own-branch tooltips are gone: the card says it.
+- The latest prompt is the last line of `~/.cache/herdr-claude/<terminal>.prompts` (kept by `herdr-title.sh`), read on hover, this computer only.
+- Recap: one dim line under a row whose lead agent is not working, saying whose move it is. It is the agent's own report (`terminals()[i].report`: `{ msg, kind, state }`), which Claude Code sends with its status: "answer: Run the migration on prd? (Yes · No)" (kind `question`, shown as "asks: …"), "trust this folder" (kind `permission`, shown as "needs: …"), or what it did when it stopped. No hook and no model call. `recapOf()` in `mods/mh-spaces/title.js`; `mh-toast` has its own copy and shows it as the toast's second line. While an agent works its report is the current step, so the line is hidden.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.

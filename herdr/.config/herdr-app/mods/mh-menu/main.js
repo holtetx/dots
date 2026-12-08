@@ -6,7 +6,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, agents, exec, shared, setShared } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, agents, exec, hc, shared, setShared } from "herdr";
 import { track } from "./stats.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -94,6 +94,7 @@ function items(p, git) {
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Link PR or issue\u2026", "mh-spaces", { link: tg.id }],
+        ["Mark unread", "unread", { space: tg.id }],
         ["New folder from here\u2026", "folder-dialog", { from: tg.id }],
         ...(tg.id in (shared("space-folders")?.pins ?? {}) ? [["Back to its own folder", "folder-op", { op: "unpin", space: tg.id }]] : []),
         ["Close", "space.close", { id: tg.id }],
@@ -128,7 +129,16 @@ function items(p, git) {
   }
 }
 
+// A label on one of the space's terminals (an agent's first), so it survives a restart and
+// every window sees it. mh-spaces draws the dot and removes the label when the space is shown.
+function markUnread(space) {
+  const tabs = new Set((spaces().find((s) => s.id === space)?.tabs ?? []).map((c) => c.id));
+  const t = agents().find((a) => a.space === space)?.address ?? panes().find((p) => tabs.has(p.tab) && p.terminal)?.terminal;
+  if (t) hc(["label", t, `mh.unread=${Date.now()}`]).catch(() => null);
+}
+
 function menuIcon(command, args) {
+  if (command === "unread") return "mods/mh-spaces/circle-dot.svg";
   if (command === "mh-spaces") return "mods/mh-spaces/git-pull-request.svg";
   if (command === "folder-dialog") return `mods/workspace-chrome/${args?.id ? "folder" : "folder-plus"}.svg`;
   if (command === "folder-op") return `mods/workspace-chrome/${args?.op === "delete" ? "x" : "folder"}.svg`;
@@ -169,6 +179,7 @@ export default class Menu extends View {
     if (it[1] === "worktree") openOverlay({ mod: "mh-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else if (it[1] === "folder-dialog") folderDialog(it[2]);
     else if (it[1] === "folder-op") askFolders(it[2]);
+    else if (it[1] === "unread") markUnread(it[2].space);
     else if (it[1] === "mh-spaces") openOverlay({ mod: "mh-spaces", kind: "dialog", width: 560, height: 0.7, props: it[2] });
     else if (it[1] === "mh-copy" && it[2].action === "copy") openOverlay({ mod: "mh-copy", kind: "dialog", width: 0.92, height: 0.88, props: it[2] });
     else if (it[1] === "mh-copy") openOverlay({ mod: "mh-copy", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: it[2] });

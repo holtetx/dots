@@ -32,5 +32,7 @@
   { "f": "layout.toggle:sidebar", "key": "⌘B", "text": "show or hide the sidebar" },
   { "f": "mh-tabs.new-window", "key": "⌘⇧N", "text": "a second window onto the same spaces" },
   { "f": "mh-help", "key": "⌘/", "text": "every key in one list" },
-  { "f": "mh-tabs.layout", "key": "⌘⇧L or DECK", "text": "the deck: every agent as a card by status, with the picked one's terminal below" }
+  { "f": "mh-tabs.layout", "key": "⌘⇧L or DECK", "text": "the deck: every agent as a card by status, with the picked one's terminal below" },
+  { "f": "mh-tabs.back", "key": "‹ › in the tab bar, or ⌃⌘, and ⌃⌘.", "text": "back and forward through the spaces and tabs you were in; the mouse's side buttons work over the tab bar and sidebar" },
+  { "f": "mh-tabs.unread-next", "key": "N unread in the git bar, or ⌃A N", "text": "go to the space that has waited longest since its agent finished; right-click a space to mark it unread" }
 ]

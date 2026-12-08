@@ -33,6 +33,14 @@ function telling(a) {
   return live && live !== a?.address && live !== a?.program?.name && !path && !live.includes("@") && live.toLowerCase() !== a?.program?.key ? live : null;
 }
 
+// As recapOf in mh-spaces/title.js: what the agent waits on or did, from its own report.
+function recapOf(a) {
+  const r = terminals().find((t) => t.address === a.address)?.report;
+  const msg = (r?.msg ?? "").replace(/\s+/g, " ").trim();
+  if (!msg || r?.state === "working") return null;
+  return r?.kind === "question" ? msg.replace(/^answer:\s*/i, "asks: ") : r?.kind === "permission" ? `needs: ${msg}` : msg;
+}
+
 const titleOf = (a) => terminals().find((t) => t.address === a.address)?.labels?.["mh.description"] || telling(a);
 
 export default class Toast extends View {
@@ -55,11 +63,14 @@ export default class Toast extends View {
       : prog?.icon ? (prog.tint ? svg(prog.icon).size(18).flex_none().text_color(t.foreground) : image(prog.icon).w(18).h(18).flex_none())
       : null;
     const tag = chip(badge, color);
+    const recap = a && recapOf(a);
     const detail = a
       ? h_flex().gap(6).items_center().text_size(11).text_color(t.muted).overflow_hidden()
         .child(tag)
-        .child(div().flex_none().max_w(180).truncate().child(a.space_name))
-        .when(Boolean(branch), (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().min_w(0).truncate().child(branch)))
+        // Whose move it is; else where it is.
+        .when(Boolean(recap), (el) => el.child(div().min_w(0).truncate().child(recap)))
+        .when(!recap, (el) => el.child(div().flex_none().max_w(180).truncate().child(a.space_name))
+          .when(Boolean(branch), (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().min_w(0).truncate().child(branch))))
       : h_flex().gap(6).items_center().min_w(0).child(tag).when(Boolean(p.body) && !login, (el) => el.child(text(p.body).min_w(0).text_size(11).text_color(t.muted)));
     return frame(h_flex(), t.input, t.chrome)
       .id("toast")

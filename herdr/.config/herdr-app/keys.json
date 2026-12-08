@@ -12,6 +12,8 @@
     "cmd-shift-[": "tab.prev",
     "cmd-alt-]": "mh-tabs.space-next",
     "cmd-alt-[": "mh-tabs.space-prev",
+    "cmd-ctrl-,": "mh-tabs.back",
+    "cmd-ctrl-.": "mh-tabs.forward",
     "cmd-]": "mh-tabs.agent-next",
     "cmd-[": "mh-tabs.agent-prev",
     "cmd-ctrl-[": { "command": "tab.move", "args": { "by": -1 } },
@@ -102,6 +104,7 @@
     "ctrl-a l": "mod.open:mh-lunch",
     "ctrl-a shift-n": "mh-tabs.test-toast",
     "ctrl-a u": "mh-tabs.usage",
+    "ctrl-a n": "mh-tabs.unread-next",
     "ctrl-a w": "mh-tabs.watch",
     "ctrl-a shift-w": "mh-tabs.workflows"
   },

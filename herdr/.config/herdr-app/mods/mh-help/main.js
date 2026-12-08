@@ -26,6 +26,7 @@ const DESCRIBE = {
   '{"command":"tab.new","args":{"name":"Claude","argv":["claude","--worktree"]}}': [SESSIONS, "New tab with a Claude session in its own worktree"],
   "mh-tabs.agent-next": [SESSIONS, "Next agent, in sidebar order"],
   "mh-tabs.agent-prev": [SESSIONS, "Previous agent"],
+  "mh-tabs.unread-next": [SESSIONS, "Go to the unread space that has waited longest (also N unread in the git bar)"],
   "mod.open:mh-picker": [SESSIONS, "Go to a tab"],
   "mh-tabs.layout": [APP, "Deck: every agent as a card by status, and back (also DECK in the tab bar)"],
   "mh-tabs.usage": [APP, "Usage: what I use in Herdr, live, last 7 days"],
@@ -33,6 +34,8 @@ const DESCRIBE = {
   "mod.open:mh-open": [SESSIONS, "Open a recent folder as a space, tab or pane"],
   "mod.open:mh-ssh": [SESSIONS, "SSH to a host: a space with ssh and a Claude session beside it"],
 
+  "mh-tabs.back": [SPACES, "Back to the space and tab shown before (also ‹ in the tab bar, and the mouse's back button over the tab bar or sidebar)"],
+  "mh-tabs.forward": [SPACES, "Forward again (› in the tab bar)"],
   "space.new": [SPACES, "New space"],
   "space.rename": [SPACES, "Rename the space"],
   "mh-tabs.space-next": [SPACES, "Next space, in sidebar order"],

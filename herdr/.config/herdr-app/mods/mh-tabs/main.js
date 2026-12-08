@@ -4,6 +4,7 @@ import { button, mark } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
+import { can, empty, go, visit } from "./nav.js";
 import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
@@ -112,6 +113,24 @@ function navigate(command) {
   }
 }
 
+// Back and forward (nav.js): the spaces and tabs shown, kept in memory.
+const nav = empty();
+const alive = (e) => spaces().some((s) => s.id === e.space && s.tabs.some((tab) => tab.id === e.tab));
+function travel(by) {
+  const to = go(nav, by, alive);
+  if (!to) return;
+  run("space.select", { id: to.space });
+  run("tab.select", { id: to.tab });
+}
+
+function unreadNext() {
+  const shown = spaces().find((s) => s.active)?.id;
+  const next = (shared("mh.unread") ?? []).find((e) => e.space !== shown);
+  if (!next) return notify({ title: "Nothing unread", level: "info", timeout: 3000 });
+  if (next.terminal) run("agent.focus", { terminal: next.terminal });
+  else run("space.select", { id: next.space });
+}
+
 const LAVENDER = "#b4befe";
 // The tab row's gap, counted in hidden().
 const GAP = 6;
@@ -138,7 +157,13 @@ export default class Tabs extends View {
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
-        track(`mh-tabs.${command}`, "key");
+        // back-mouse, forward-mouse: a side button pressed over the sidebar (mh-spaces).
+        const move = command.match(/^(back|forward)(-mouse)?$/);
+        track(`mh-tabs.${move?.[1] ?? command}`, move?.[2] ? "mouse" : "key");
+        if (move) {
+          travel(move[1] === "back" ? -1 : 1);
+          continue;
+        }
         // The sidebar (mh-spaces) runs these; see shared("spaces.command") there.
         if (["tasks", "board", "link", "link-space", "new-session", "watch", "workflows"].includes(command)) {
           setShared("spaces.command", { command, at: Date.now() });
@@ -158,6 +183,11 @@ export default class Tabs extends View {
         if (command === "pr") {
           // Opening it from the keyboard gives it the keyboard (mh-spaces/pr.js).
           if (togglePanel("pr")) setShared("pr.focus", Date.now());
+          continue;
+        }
+        // The space that has waited longest unread (mh-spaces keeps the list), but the shown one.
+        if (command === "unread-next") {
+          unreadNext();
           continue;
         }
         if (command === "layout") {
@@ -324,6 +354,7 @@ export default class Tabs extends View {
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
+    if (space && selected) visit(nav, { space: space.id, tab: selected });
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
@@ -332,6 +363,12 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const square = (id, label, action) => button(div(), t, false).id(id).size(24).flex_none().flex().items_center().justify_center().text_color(t.muted).hover(s => s.text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    const arrow = (id, by, glyph, tip) => {
+      const on = can(nav, by, alive);
+      return button(div(), t, false).id(id).size(24).flex_none().flex().items_center().justify_center().text_size(15)
+        .text_color(on ? t.muted : t.border).when(on, el => el.cursor_pointer().hover(s => s.text_color(t.foreground))).tooltip(tip)
+        .on_mouse_down("left", stop).on_click(() => { track(`mh-tabs.${id}`, "click"); travel(by); }).child(glyph);
+    };
     const item = (c, i) => {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = lead?.program;
@@ -408,6 +445,12 @@ export default class Tabs extends View {
     const deck = shared("layout") === "mh-deck";
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(6).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
+      // The mouse's side buttons, over the bar only: over a terminal they go to its program.
+      .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); track("mh-tabs.back", "mouse"); travel(-1); })
+      .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); track("mh-tabs.forward", "mouse"); travel(1); })
+      .child(h_flex().flex_none().gap(3)
+        .child(arrow("back", -1, "‹", "Back to the space and tab shown before (⌃⌘,)"))
+        .child(arrow("forward", 1, "›", "Forward (⌃⌘.)")))
       .on_size_change(({ width }, cx) => { if (width !== this.rowWidth) { this.rowWidth = width; cx.notify(); } })
       .on_scroll_wheel((e, cx) => { this.wheel(e); this.measure(cx); })
       .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))

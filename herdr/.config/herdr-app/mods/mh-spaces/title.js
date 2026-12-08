@@ -14,3 +14,15 @@ export function telling(a) {
   const path = /^(?:[~/]|[A-Za-z]:\\)\S*$/.test((a?.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   return live && live !== a?.address && live !== a?.program?.name && !path && !live.includes("@") && live.toLowerCase() !== a?.program?.key ? live : null;
 }
+
+// Whose move it is, in one line: what the agent itself reports it waits on ("answer: Run the
+// migration on prd? (Yes · No)", "trust this folder") or did ("PR #19 open; merge is yours").
+// Claude Code sends this with its status, so it costs no model call. While it works the
+// report is its current step, which says nothing about the last turn: null then.
+export function recapOf(report, status) {
+  const msg = (report?.msg ?? "").replace(/\s+/g, " ").trim();
+  if (!msg || status === "working" || report?.state === "working") return null;
+  if (report?.kind === "question") return msg.replace(/^answer:\s*/i, "asks: ");
+  if (report?.kind === "permission") return `needs: ${msg}`;
+  return msg;
+}

@@ -2,8 +2,8 @@
 // board and git state (shared("github"), "board.repos", "board.places", "git.spaces") with the other mh-spaces views.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { WORDS, action, button, chip, ink, mark, spinner } from "./pixel.js";
+import { v_flex, h_flex, ScrollHandle, HoverCard } from "gpui-base";
+import { WORDS, action, button, chip, darkOf, ink, mark, spinner } from "./pixel.js";
 import { track } from "./stats.js";
 import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify } from "herdr";
 import { branchName, expand, kinds, scanAgent, spacePr } from "./github.js";
@@ -21,10 +21,12 @@ import { workflowsInit, workflowsRender } from "./workflows.js";
 import { barInit, barRender } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
-import { telling } from "./title.js";
-import { CLAUDE } from "./jira.js";
+import { recapOf, telling } from "./title.js";
+import { BLUE, CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
+import { loadPrompts, spaceCard } from "./card.js";
+import { marksIn, unreadOf } from "./unread.js";
 
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -256,6 +258,20 @@ export default class Spaces extends View {
     this.backfillDue(now, cx);
     this.foldersDue(now, cx);
     this.boardDue(now, cx);
+    this.unreadSpaces(sp);
+  }
+
+  // shared("mh.unread"): the unread spaces, oldest first (unread.js), for mh-tabs' unread-next and
+  // the git bar's count. A mark set by hand goes when its space is shown; one set on the shown
+  // space stays until it is shown again.
+  unreadSpaces(sp) {
+    const ts = terminals();
+    const active = sp.find((s) => s.active)?.id ?? null;
+    if (this.shownSpace !== undefined && active && active !== this.shownSpace) for (const t of marksIn(ts, active)) hc(["label", t, "mh.unread="]).catch(() => null);
+    if (active || this.shownSpace === undefined) this.shownSpace = active;
+    const list = unreadOf(agents(), ts);
+    const text = JSON.stringify(list);
+    if (text !== JSON.stringify(shared("mh.unread") ?? [])) setShared("mh.unread", list);
   }
 
   close() {
@@ -964,6 +980,10 @@ export default class Spaces extends View {
     this.titles = new Map(ts.filter((k) => k.labels?.["mh.description"]?.trim()).map((k) => [k.address, k.labels["mh.description"].trim()]));
     // Claude Code's subagents and background shells, which have no terminal of their own (hooks/herdr-activity.sh sets claude.running).
     this.running = new Map(ts.filter((k) => k.labels?.["claude.running"]).map((k) => [k.address, parsedRunning(k.labels["claude.running"])]));
+    this.labels = new Map(ts.map((k) => [k.address, k.labels ?? {}]));
+    // What each agent says it waits on or did (its own report), for the line under its row.
+    this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
+    this.unreadIds = new Set((shared("mh.unread") ?? []).map((e) => e.space));
     for (const a of agents()) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
     const folded = new Set(shared("space-folders.folded") ?? []);
     const out = [];
@@ -1235,8 +1255,6 @@ export default class Spaces extends View {
     const label = this.label(w);
     // On the metro line the station shows the status; only working keeps its spinner there, for the motion.
     const sign = metro && w.status !== "working" ? null : mark(w.status, t, 14);
-    // Repo (when the row shows a session title), branch and machine, on the title only: the tab dots have their own.
-    const where = [label === w.name ? null : w.name, r.g?.branch && (r.g.linked ? `${r.g.branch} (worktree)` : r.g.branch), w.machine].filter(Boolean).join(" · ");
     const mine = this.agentsOf.get(w.id) ?? [];
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
@@ -1246,10 +1264,17 @@ export default class Spaces extends View {
     // The folder header shows its checkout's branch: a row repeats a branch only when it is on another one (a worktree).
     const branches = this.rowBranches(r, g);
     const line = Boolean(repo || branches.length || agents);
-    const height = 30 + (line ? 18 : 0) + (counts.length ? 22 : 0);
-    return v_flex()
+    // Whose move it is: what the row's lead agent waits on or did. Stale once it works again.
+    const lead = mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
+    const recap = lead && lead.status !== "working" ? this.recaps.get(lead.address) : null;
+    const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0);
+    // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
+    return HoverCard.new(`space-card-${w.id}`).anchor("top_left").open_delay(400).close_delay(120)
+      // Beside the sidebar, level with the row, so it never covers the rows under it.
+      .content(this.pressed === null ? div().ml((find(layout(), "sidebar")?.size?.px ?? 308) - 12).mt(-height - 6).child(spaceCard(this, r, g, t)) : div()).trigger(v_flex()
       .relative()
       .id(`space-${w.id}`)
+      .on_hover((over, cx) => over && loadPrompts(this, w, cx))
       // Under a header, the title lines up with the folder's name (8 + 12 icon + 7 gap).
       .pl(metro ? 27 : 8)
       .pr(8)
@@ -1308,8 +1333,9 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(t.foreground).child(label)
-            .when(Boolean(where), (el) => el.tooltip(where)))
+          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(t.foreground).child(label))
+          // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
+          .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
           .child(div().flex_1())
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
@@ -1323,17 +1349,19 @@ export default class Spaces extends View {
           .when(on, (d) => d.child(div().size(4).rounded(1).bg(t.foreground)))
           .when(w.status === "working", (d) => d.loop("opacity", { from: 0.5, to: 1, period: 1400 }))
           .when(w.status === "blocked", (d) => d.loop("opacity", { from: 0.3, to: 1, period: 700 }))))
+      .when(Boolean(recap), (el) => el.child(div().pl(indent).h(15).flex_none().min_w(0).truncate().text_size(11).text_color(lead.status === "blocked" ? t.muted : t.dim).child(recap)))
       .when(line, (el) => el.child(h_flex().min_w(0).gap(5).items_center().pl(indent).text_size(11).text_color(t.dim)
         .children([
           repo && [div().flex_none().max_w(110).truncate().child(repo)],
           ...branches.map((b, i) => [svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none(),
+            // Another agent's branch names who is on it; the row's own is in the card.
             div().id(`space-branch-${w.id}-${i}`).min_w(0).flex_shrink(i ? 2 : 1).truncate().text_color(t.muted).child(b.branch)
-              .tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n")),
+              .when(b.who.length > 0, (el) => el.tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n"))),
             ...(b.ahead > 0 ? [div().flex_none().text_color(t.ansi2).child(`↑${b.ahead}`)] : []),
             ...(b.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${b.behind}`)] : [])]),
           agents && [div().flex_none().child(agents)],
         ].filter(Boolean).flatMap((part, i) => (i ? [div().flex_none().child("·"), ...part] : part)))))
-      .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st])))));
+      .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st]))))));
   }
 
   // The folder checkout's branch on a faint tint of the folder's color, on the metro line between its name and its spaces.
@@ -1447,6 +1475,9 @@ export default class Spaces extends View {
       if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
     }
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
+      // The mouse's side buttons: mh-tabs keeps the history (nav.js).
+      .on_mouse_down("back", () => run("mh-tabs.back-mouse"))
+      .on_mouse_down("forward", () => run("mh-tabs.forward-mouse"))
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.font_semibold().child("SPACES"))
