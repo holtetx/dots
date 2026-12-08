@@ -95,6 +95,11 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - The latest prompt is the last line of `~/.cache/herdr-claude/<terminal>.prompts` (kept by `herdr-title.sh`), read on hover, this computer only.
 - Recap: one dim line under a row whose lead agent is not working, saying whose move it is. It is the agent's own report (`terminals()[i].report`: `{ msg, kind, state }`), which Claude Code sends with its status: "answer: Run the migration on prd? (Yes · No)" (kind `question`, shown as "asks: …"), "trust this folder" (kind `permission`, shown as "needs: …"), or what it did when it stopped. No hook and no model call. `recapOf()` in `mods/mh-spaces/title.js`; `mh-toast` has its own copy and shows it as the toast's second line. While an agent works its report is the current step, so the line is hidden.
 
+## Port chips (sidebar rows)
+
+- Under a row, a chip per TCP port a program in one of the space's terminals listens on (`:5173`); a click opens `http://localhost:<port>`. Also in the hover card. This computer only.
+- The sidebar copy runs `lsof -iTCP -sTCP:LISTEN -P -n -Fpn` and `ps -axo pid=,ppid=` every 10 s while the window shows, and keeps a port only when its process descends from a terminal's `pid` (`terminals()[i].pid`): the Mac's services and editors descend from none. Ports from 49152 up are left out: the system hands those out itself (Claude Code's own sockets, a browser's debug port). `mods/mh-spaces/ports.js`, test: `node --test mods/mh-spaces/ports.test.mjs`. At most 5 chips, then `+N`.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.

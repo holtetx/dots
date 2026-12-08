@@ -5,7 +5,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, HoverCard } from "gpui-base";
 import { WORDS, action, button, chip, darkOf, ink, mark, spinner } from "./pixel.js";
 import { track } from "./stats.js";
-import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify } from "herdr";
+import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify, checking } from "herdr";
 import { branchName, expand, kinds, scanAgent, spacePr } from "./github.js";
 import { githubDue, unreadDue } from "./github-poll.js";
 import { refreshGit, sameRepo } from "./git-poll.js";
@@ -26,7 +26,8 @@ import { BLUE, CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
 import { loadPrompts, spaceCard } from "./card.js";
-import { marksIn, unreadOf } from "./unread.js";
+import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
+import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -67,6 +68,8 @@ function indexPlaces(sp, ps) {
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
+// Listening ports are looked for this often while the window shows.
+const PORTS = 10000;
 // Places the sidebar keeps the git of after focus leaves them.
 const RECENT = 8;
 
@@ -203,6 +206,9 @@ export default class Spaces extends View {
     this.reposAt = 0;
     this.reposOf = null; // shared("space-folders") they were looked for in
     watchInit(this);
+    this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
+    this.refreshPorts(cx);
+    cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => window()?.visible !== false && this.refreshMachines(cx));
     // Since mh-spaces is focusable, Herdr gives its commands only to a copy with the keyboard: keys go to mh-tabs, which hands them on.
@@ -872,6 +878,29 @@ export default class Spaces extends View {
     return due;
   }
 
+  // Port chips: what listens under each local terminal (ports.js), by space.
+  refreshPorts(cx) {
+    if (checking() || this.porting) return;
+    this.porting = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("sh", ["-c", "lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid="], { timeout: 8000 });
+        const [lsof, ps = ""] = r.stdout.split("\n---\n");
+        const local = terminals().filter((t) => t.state === "live" && !t.address.includes("/"));
+        const by = portsByTerminal(parseLsof(lsof), parsePs(ps), local);
+        const ports = new Map();
+        for (const t of local) if (by.has(t.address)) {
+          const space = spaceOfTerminal(t);
+          if (space) ports.set(space, [...new Set([...(ports.get(space) ?? []), ...by.get(t.address)])].sort((a, b) => a - b));
+        }
+        const changed = JSON.stringify([...ports]) !== JSON.stringify([...this.ports]);
+        this.ports = ports;
+        if (changed) cx.notify();
+      } catch {}
+      this.porting = false;
+    });
+  }
+
   refreshMachines(cx) {
     cx.spawn(async cx => {
       try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
@@ -1267,7 +1296,8 @@ export default class Spaces extends View {
     // Whose move it is: what the row's lead agent waits on or did. Stale once it works again.
     const lead = mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
     const recap = lead && lead.status !== "working" ? this.recaps.get(lead.address) : null;
-    const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0);
+    r.ports = this.ports.get(w.id) ?? [];
+    const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0) + (r.ports.length ? 22 : 0);
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     return HoverCard.new(`space-card-${w.id}`).anchor("top_left").open_delay(400).close_delay(120)
       // Beside the sidebar, level with the row, so it never covers the rows under it.
@@ -1361,7 +1391,14 @@ export default class Spaces extends View {
             ...(b.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${b.behind}`)] : [])]),
           agents && [div().flex_none().child(agents)],
         ].filter(Boolean).flatMap((part, i) => (i ? [div().flex_none().child("·"), ...part] : part)))))
-      .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st]))))));
+      .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st])))))
+      // What the space's programs listen on; a click opens it in the browser.
+      .when(r.ports.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).overflow_hidden().children(r.ports.slice(0, 5).map((port) =>
+        chip(`:${port}`, t.accent).id(`space-port-${w.id}-${port}`).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip(`Open http://localhost:${port}`)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.port", "click"); cx.spawn(async () => { await exec("open", [`http://localhost:${port}`]).catch(() => null); }); })))
+        .when(r.ports.length > 5, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${r.ports.length - 5}`))))));
   }
 
   // The folder checkout's branch on a faint tint of the folder's color, on the metro line between its name and its spaces.
