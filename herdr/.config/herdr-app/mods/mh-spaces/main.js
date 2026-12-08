@@ -1083,10 +1083,10 @@ export default class Spaces extends View {
         r.last = r === shown.at(-1) && !(fold && !open);
         listed.push(r.w.id);
         if (fold && r === idle[0]) {
-          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle`, open, { metro: this.filed || r.ssh, track: r.track ?? t.raised, last: !open, indent }, t, () => {
+          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, { metro: this.filed || r.ssh, track: r.track ?? t.raised, last: !open, indent }, t, () => {
             track("mh-spaces.sidebar.idle-fold", "click");
             setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
-          }));
+          }, true));
         }
         if ((shut && !r.w.active) || (fold && !open && idle.includes(r))) {
           hidden.add(r.w.id);
@@ -1496,15 +1496,20 @@ export default class Spaces extends View {
         .child(div().min_w(0).truncate().child(branch)));
   }
 
-  // A small line that folds what is under it: "6 idle", "+3 more".
-  foldLine(id, text, open, { metro, track, last, indent }, t, toggle) {
-    return h_flex().id(`fold-${id}`).relative().h(22).flex_none().pl((metro ? 27 : 8) + indent).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
-      .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.muted))
+  // A small line that folds what is under it: "+3 more" under a session's own lines, and (station) "6 idle"
+  // for a folder's idle sessions. That one is a stop of its own on the track, level with the session titles
+  // and set apart, so it does not read as part of the session above it.
+  foldLine(id, text, open, { metro, track, last, indent }, t, toggle, station = false) {
+    return h_flex().id(`fold-${id}`).relative().h(station ? 26 : 22).flex_none().pl((metro ? 27 : 8) + (station ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+      .when(station, (el) => el.mt(6).text_size(12).text_color(t.muted))
+      .when(!station, (el) => el.text_size(11).text_color(t.dim))
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(toggle)
-      .when(metro && !last, (el) => el.child(div().absolute().left(13).top(-4).bottom(-4).w(2).bg(track)))
-      .when(metro && last, (el) => el.child(div().absolute().left(13).top(-4).h(15).w(2).bg(track)))
-      .child(chevron(!open, null, t))
-      .child(text);
+      .when(metro && !last, (el) => el.child(div().absolute().left(13).top(station ? -10 : -4).bottom(-4).w(2).bg(track)))
+      .when(metro && last, (el) => el.child(div().absolute().left(13).top(station ? -10 : -4).h(station ? 23 : 15).w(2).bg(track)))
+      .when(metro && station, (el) => el.child(div().absolute().left(10).top(9).size(8).rounded(4).bg(t.chrome).border_2().border_color(track)))
+      .child(text)
+      .child(chevron(!open, null, t));
   }
 
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
