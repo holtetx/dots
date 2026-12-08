@@ -70,6 +70,14 @@ All `mh-state.json` keys, their shape and which Mac needs them: README.md in dot
 
 One list: folders (projects), then spaces. A space is one session. Its row shows its name when someone renamed it, else its most urgent agent's `mh.description` label or title (`mods/mh-spaces/title.js`), and that agent's status. The folder `+` and `cmd-shift-c` start a space with `claude`. Each folder, Other and SSH list their spaces by recent activity: the newest `changed_at` of their tabs (an agent's state change), so there is no order by hand. `cmd-k` (`mh-sessions`) lists Spaces the same way and Open sessions by agent `seq`. `cmd-[` / `cmd-]` (`mh-tabs`) go through the agents of the spaces the sidebar shows, in its order. When the shown space closes, `mh-tabs` (`followClose()`) shows the one below it in the sidebar, or the one above when it was last, instead of Herdr's pick from its history.
 
+## Deck (`cmd-shift-l`, DECK in the tab bar)
+
+- A second layout, `layouts/mh-deck.json` ("Deck"): every agent as a card in four columns (NEEDS YOU, WORKING, DONE, IDLE), and under them the picked agent's terminal at full size (an agent block). `mh-tabs.layout` switches between `mh` and `mh-deck` only; Herdr's `layout.switch` would walk its own layouts too.
+- `mods/mh-deck`: a click on a card runs `agent.focus` (the space and tab follow, so the tab bar and git bar do too); a double-click also goes back to `mh`. Blocked and done cards are oldest first, working and idle newest first (`deck.js`, test: `node mods/mh-deck/deck.test.mjs`). It calls `setAgentOrder()`, so Herdr's `agent.next` / `agent.prev` walk the cards; `cmd-[` / `cmd-]` (`mh-tabs`) keep the sidebar's order.
+- A card: a station in the folder's color (the space's, outside a folder) filled with the status (blocked pulses), the session title, age since the last state change, the space, the branch, and the agent's first open PR with its CI mark.
+- The layout keeps the `mh-spaces` sidebar as a rail (44 px) with the footer: another layout starts its mods fresh, and the sidebar copy is what publishes titles' git, PRs and folders (`shared("git.places")`, `shared("github")`, `shared("space-folders")`); the footer syncs `mh-state.json`. Do not remove them from it.
+- No side panel there: the tab bar hides FILES, CHANGES and PR. Pane commands (split, zoom) fail while the agent block has the keyboard; `cmd-w` then closes the tab.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.

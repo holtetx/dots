@@ -27,6 +27,7 @@ const DESCRIBE = {
   "mh-tabs.agent-next": [SESSIONS, "Next agent, in sidebar order"],
   "mh-tabs.agent-prev": [SESSIONS, "Previous agent"],
   "mod.open:mh-picker": [SESSIONS, "Go to a tab"],
+  "mh-tabs.layout": [APP, "Deck: every agent as a card by status, and back (also DECK in the tab bar)"],
   "mh-tabs.usage": [APP, "Usage: what I use in Herdr, live, last 7 days"],
   "mh-tabs.test-toast": [APP, "Show a sample toast; again for the next kind"],
   "mod.open:mh-open": [SESSIONS, "Open a recent folder as a space, tab or pane"],

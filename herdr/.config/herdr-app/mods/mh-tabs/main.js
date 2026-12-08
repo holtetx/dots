@@ -17,6 +17,9 @@ function togglePanel(id) {
   return true;
 }
 
+// mh and the deck (layouts/mh-deck.json) are the two layouts in use: Herdr's layout.switch would walk its own too.
+const toggleDeck = () => run("layout.switch", { name: shared("layout") === "mh-deck" ? "mh" : "mh-deck" });
+
 // Same as mh-spaces/title.js (mods can't import each other): drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 
@@ -155,6 +158,10 @@ export default class Tabs extends View {
         if (command === "pr") {
           // Opening it from the keyboard gives it the keyboard (mh-spaces/pr.js).
           if (togglePanel("pr")) setShared("pr.focus", Date.now());
+          continue;
+        }
+        if (command === "layout") {
+          toggleDeck();
           continue;
         }
         if (command === "usage") {
@@ -398,6 +405,7 @@ export default class Tabs extends View {
     };
     // Set by mh-spaces' git bar.
     const ci = CI[shared("pr.ci")];
+    const deck = shared("layout") === "mh-deck";
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(6).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_size_change(({ width }, cx) => { if (width !== this.rowWidth) { this.rowWidth = width; cx.notify(); } })
@@ -411,9 +419,15 @@ export default class Tabs extends View {
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 512 })))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "FILES", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "CHANGES", "mods/changes/changes.svg")))
-      .child(panelButton("pr", "PR", ci ? `mods/mh-spaces/${ci[0]}.svg` : "mods/mh-spaces/circle-check.svg", ci && t[ci[1]]))
+      .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
+        .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
+        .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")
+        .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.layout", "click"); toggleDeck(); })
+        .child(svg("mods/workspace-chrome/layers.svg").size(13)).child("DECK"))
+      // The deck layout has no side panel.
+      .when(Boolean(panel) && enabled.includes("files"), el => el.child(panelButton("files", "FILES", "mods/files/file.svg")))
+      .when(Boolean(panel) && enabled.includes("changes"), el => el.child(panelButton("changes", "CHANGES", "mods/changes/changes.svg")))
+      .when(Boolean(panel), el => el.child(panelButton("pr", "PR", ci ? `mods/mh-spaces/${ci[0]}.svg` : "mods/mh-spaces/circle-check.svg", ci && t[ci[1]])))
       .when(w?.buttons, el => el.child(square("minimize", w.platform === "windows" ? svg("mods/mh-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(square("maximize", w.platform === "windows" ? svg(`mods/mh-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(square("close-window", w.platform === "windows" ? svg("mods/mh-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
