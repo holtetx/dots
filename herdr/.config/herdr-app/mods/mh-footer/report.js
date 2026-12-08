@@ -21,3 +21,12 @@ export function parseContext(md) {
   }
   return { used: total ? num(total[1]) : null, size: total ? num(total[2]) : null, rows };
 }
+
+// Pace of a limit window: `elapsed` is the share of the window that has passed (0..1) and
+// `heading` the use at its reset if it goes on as it has, on a straight line (a percentage,
+// not capped: 140 is 40% over). null without a reset time, or too early to say (under 5%).
+export function pace(used, resetsAt, seconds, now) {
+  if (!resetsAt || resetsAt <= now) return null;
+  const elapsed = Math.min(1, Math.max(0, 1 - (resetsAt - now) / seconds));
+  return { elapsed, heading: elapsed < 0.05 ? null : Math.round(used / elapsed) };
+}

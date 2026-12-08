@@ -1,6 +1,6 @@
 // Run: node mods/mh-footer/report.test.mjs
 import assert from "node:assert";
-import { parseContext } from "./report.js";
+import { pace, parseContext } from "./report.js";
 
 const md = `## Context Usage
 
@@ -30,3 +30,10 @@ assert.deepStrictEqual(parseContext(md), {
 });
 assert.deepStrictEqual(parseContext("no report"), { used: null, size: null, rows: [] });
 console.log("ok");
+
+// pace: 2 h into a 5 h window with 30% used heads for 75%.
+assert.deepEqual(pace(30, 1000 + 3 * 3600, 5 * 3600, 1000), { elapsed: 0.4, heading: 75 });
+assert.deepEqual(pace(80, 1000 + 3600, 5 * 3600, 1000), { elapsed: 0.8, heading: 100 });
+assert.equal(pace(2, 1000 + 4.9 * 3600, 5 * 3600, 1000).heading, null); // too early to say
+assert.equal(pace(30, 900, 5 * 3600, 1000), null); // already reset
+assert.equal(pace(30, undefined, 5 * 3600, 1000), null);
