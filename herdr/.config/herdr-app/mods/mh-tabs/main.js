@@ -235,14 +235,16 @@ export default class Tabs extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
+        // A click that runs one of these commands logged itself and left a mark: it is not a key press.
+        const key = Date.now() - (shared("mh.clicked") ?? 0) > 1000;
         if (command === "quick") {
-          track("mh-tabs.quick", "key");
+          if (key) track("mh-tabs.quick", "key");
           await quick(cx).catch((e) => notify({ title: "Couldn't open the quick terminal", body: String(e?.message ?? e), level: "error" }));
           continue;
         }
         // back-mouse, forward-mouse: a side button pressed over the sidebar (mh-spaces).
         const move = command.match(/^(back|forward)(-mouse)?$/);
-        track(`mh-tabs.${move?.[1] ?? command}`, move?.[2] ? "mouse" : "key");
+        if (key || move?.[2]) track(`mh-tabs.${move?.[1] ?? command}`, move?.[2] ? "mouse" : "key");
         if (move) {
           travel(move[1] === "back" ? -1 : 1);
           continue;

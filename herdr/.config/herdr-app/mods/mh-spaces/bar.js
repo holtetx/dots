@@ -102,7 +102,7 @@ function unreadLink(t, f) {
   if (!unread) return null;
   return h_flex().id("bar-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
     .tooltip("Go to the one that has waited longest (⌃A N)")
-    .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next"); })
+    .on_click(() => { track("mh-spaces.bar.unread", "click"); setShared("mh.clicked", Date.now()); run("mh-tabs.unread-next"); })
     .child(div().size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0]))
     .child(`${unread} unread`);
 }
