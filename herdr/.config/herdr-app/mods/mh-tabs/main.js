@@ -6,6 +6,7 @@ import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
 import { can, empty, go, visit } from "./nav.js";
 import { closedOf, push, reopen, tabsOf } from "./closed.js";
+import { runsFor } from "./runs.js";
 import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, hc, home, appHome, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
@@ -154,6 +155,24 @@ async function quick(cx) {
   // panes and layout blocks ("no such pane"): a click in it does.
 }
 
+// The run button: this folder's commands from shared("mh-run") (mh-state.json), the one
+// picked last first. Local spaces only: the list is this Mac's.
+let picked = {};
+function runs() {
+  const space = spaces().find((s) => s.active);
+  if (!space || space.machine) return { list: [], at: 0 };
+  const place = focused()?.cwd || space.folder;
+  const list = runsFor(shared("mh-run"), place, home());
+  return { list, at: Math.min(picked[space.id] ?? 0, Math.max(0, list.length - 1)), space: space.id };
+}
+function runNow(via) {
+  const { list, at } = runs();
+  const c = list[at];
+  if (!c) { notify({ title: "No run command for this folder", body: "Add one under mh-run in mh-state.json", level: "info", timeout: 4000 }); return; }
+  track("mh-tabs.run", via);
+  run("pane.split", { direction: "down", argv: c.argv });
+}
+
 function unreadNext() {
   const shown = spaces().find((s) => s.active)?.id;
   const next = (shared("mh.unread") ?? []).find((e) => e.space !== shown);
@@ -246,6 +265,7 @@ export default class Tabs extends View {
           setShared("mh.hide", !shared("mh.hide"));
           continue;
         }
+        if (command === "run") { runNow("key"); continue; }
         if (command === "reopen") {
           const list = shared("closed.tabs") ?? [];
           const rec = list.at(-1);
@@ -508,6 +528,7 @@ export default class Tabs extends View {
     // Set by mh-spaces' git bar.
     const ci = CI[shared("pr.ci")];
     const deck = shared("layout") === "mh-deck";
+    const todo = runs();
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(6).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       // The mouse's side buttons, over the bar only: over a terminal they go to its program.
@@ -530,6 +551,15 @@ export default class Tabs extends View {
       .when(Boolean(shared("mh.hide")), el => el.child(chip("NAMES HIDDEN", t.ansi3).id("hide-off").cursor_pointer()
         .tooltip("Folder, repo and branch names are faked for screen sharing. Terminal text is not hidden. Click to show names again (⌃A H).")
         .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.hide", "click"); setShared("mh.hide", false); })))
+      .when(todo.list.length > 0, el => el.child(button(h_flex(), t, false).id("run").h(24).flex_none().items_center().text_size(10.5).font_bold().text_color(t.muted)
+        .child(h_flex().id("run-go").h_full().pl(9).pr(todo.list.length > 1 ? 5 : 9).gap(5).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip(`Run ${todo.list[todo.at].argv.join(" ")} in a split below (⌃A R)`)
+          .on_mouse_down("left", stop).on_click(() => runNow("click"))
+          .child(div().text_color(t.ansi2).child("▶")).child(div().max_w(110).truncate().child(todo.list[todo.at].name.toUpperCase())))
+        .when(todo.list.length > 1, x => x.child(div().id("run-next").h_full().pr(8).pl(3).flex().items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip(`Next command: ${todo.list[(todo.at + 1) % todo.list.length].name}`)
+          .on_mouse_down("left", stop).on_click((_e, cx) => { track("mh-tabs.run-next", "click"); picked[todo.space] = (todo.at + 1) % todo.list.length; cx.notify(); })
+          .child("▾")))))
       .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
         .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
         .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")

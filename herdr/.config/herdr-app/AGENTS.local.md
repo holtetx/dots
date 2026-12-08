@@ -117,6 +117,10 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - `alias(name, on)` and `aliasPath(path, on)` in `alias.js`, copied unchanged into each mod that draws names (mh-spaces, mh-tabs, mh-pane, mh-toast, mh-deck) like `pixel.js`. The same name always gets the same fake one. Test: `node --test mods/mh-spaces/alias.test.mjs`.
 - Not hidden: terminal text, session titles (`mh.description`), recap lines, tab names, and the dialogs (board, tasks, `cmd-k`, link dialog). A new place that draws a folder, repo or branch name must call `alias()`.
 
+## Run button (`▶ DEV ▾` in the tab bar, `ctrl-a r`)
+
+- Shows when `shared("mh-run")` (`mh-state.json`, by hand: `{ "<folder>": [{ name, argv }] }`) has commands for the focused pane's folder, in a local space; the deepest configured folder wins (`runsFor()` in `mods/mh-tabs/runs.js`, test beside it). `▶` runs the shown command with `pane.split {direction: "down", argv}`; `▾` steps to the next command (Herdr has no menu a mod can open from a button without an overlay). The pick is kept per space until the app restarts.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.
