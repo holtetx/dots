@@ -130,6 +130,7 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - Both layouts have `"theme": { "light": "pixel-hq-light", "dark": "pixel-hq" }` and follow the system's appearance (or `appearance` in `settings.json`). `themes/pixel-hq-light.json` is Catppuccin Latte. A hard-coded colour needs a light and a dark value: `markOf(name, dark)` darkens the folder pastels on a light theme (in `folders.js`, copied inline where `MARK` is), and the tab pill's lavender and hover are `[Latte, Mocha]` pairs in `mh-tabs`.
 - To look at an option or the light theme without touching the main window: `new-window.sh`, then edit `~/.config/herdr-app-2/settings.json` (`"appearance": "light"`, `"layouts": { "mh": { "pets": true } }`) and `HERDR_APP_HOME=~/.config/herdr-app-2 herdr-app shot x.png`.
 - The rail's footer (44 px) shows one gauge, the 5-hour limit.
+- `layouts/mh-glass.json` ("Glass" in Settings > Look) is a first cut, not polished: `mh.json` with `window_blur`, transparent `canvas`, translucent `chrome` and `background`, `terminal_opacity` 0.72, square panes and blocks, and a 10 px gap. Dark only (its colours are hex with alpha). `herdr-app shot` does not show the desktop behind the window, so judge it on the screen. It is a copy: a change to `mh.json`'s tree must be made here too.
 
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
