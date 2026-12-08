@@ -1100,6 +1100,8 @@ export default class Spaces extends View {
       // under the folder's name only when none is.
       const tied = members.some(busy);
       for (const r of members) Object.assign(r, { folderBranch: tied && busy(r) ? null : branch, line: color });
+      // A hairline between folders: the track used to mark where one ends.
+      if (out.length && !collapsed) out.push(div().h(1).flex_none().mx(8).mt(8).mb(2).bg(t.border));
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
       if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, t));
       rows(members, folded.has(f.id), f.id);
@@ -1338,6 +1340,8 @@ export default class Spaces extends View {
     const label = this.label(w);
     const sign = mark(w.status, t, 14);
     const mine = this.agentsOf.get(w.id) ?? [];
+    // Without the track, rows are told apart by weight: a session that is idle, read and not shown is dimmer.
+    const quiet = !on && !this.unreadIds.has(w.id) && mine.every((a) => a.status === "idle");
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
     const counts = mine.filter((a) => a.status !== "idle").length > 1 ? crew : [];
@@ -1419,7 +1423,7 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(t.foreground).child(label))
+          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(quiet ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
