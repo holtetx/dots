@@ -111,6 +111,12 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - `mh-tabs` notes every local tab every 2 s (`tabsOf()` in `mods/mh-tabs/closed.js`: space, name, folder, `claude.session`), because a tab closed by the menu or by its program ending is seen only after its labels are gone. A tab missing at the next pass goes on `shared("closed.tabs")` (the last 20, newest last); more than 3 gone at once is a machine dropping, not a close. Only the main window keeps the list.
 - Reopen takes the newest: `tab.new` in its space with `claude --resume <id>` in the session's folder, or a shell in the folder when it had no Claude; a new space when its space is gone. Test: `node --test mods/mh-tabs/closed.test.mjs`.
 
+## Hide names (`ctrl-a h`, palette: Hide names)
+
+- For screen sharing. `shared("mh.hide")` on: folder, repo, space and branch names are drawn as fake ones ("quiet-heron") in the sidebar, hover card, git bar, pane header, toasts and deck; PR titles, PR badges on the git bar and deck, and the hover card's links and latest prompt are left out. A yellow `NAMES HIDDEN` chip shows in the tab bar while it is on; a click turns it off.
+- `alias(name, on)` and `aliasPath(path, on)` in `alias.js`, copied unchanged into each mod that draws names (mh-spaces, mh-tabs, mh-pane, mh-toast, mh-deck) like `pixel.js`. The same name always gets the same fake one. Test: `node --test mods/mh-spaces/alias.test.mjs`.
+- Not hidden: terminal text, session titles (`mh.description`), recap lines, tab names, and the dialogs (board, tasks, `cmd-k`, link dialog). A new place that draws a folder, repo or branch name must call `alias()`.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.

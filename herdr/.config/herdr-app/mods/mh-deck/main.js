@@ -9,6 +9,7 @@ import { chip, darkOf, frame } from "./pixel.js";
 import { track } from "./stats.js";
 import { telling } from "./title.js";
 import { age, columns, folderOf, order, prOf } from "./deck.js";
+import { alias } from "./alias.js";
 
 // Same as MARK in mh-spaces/folders.js (mods can't import each other).
 const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
@@ -48,7 +49,8 @@ export default class Deck extends View {
     const on = x.shown === a.address;
     const s = x.spaceOf.get(a.space);
     const g = x.places?.places?.[x.places?.terms?.[a.address]] ?? x.gitSpaces[a.space];
-    const branch = g?.branch ?? x.paneOf.get(a.pane)?.branch ?? null;
+    const branch = alias(g?.branch ?? x.paneOf.get(a.pane)?.branch ?? null, x.hide);
+    const spaceName = alias(a.space_name, x.hide);
     const folder = s && folderOf(x.folders, s, [s.folder, x.gitSpaces[a.space]?.top]);
     const named = folder?.color ?? x.colors[a.space] ?? "ansi6";
     const color = named.startsWith("#") ? named : (MARK[named] ?? t[named] ?? t.dim);
@@ -58,7 +60,7 @@ export default class Deck extends View {
     return frame(v_flex(), on ? t.accent : t.border, on ? t.selected : t.background)
       .id(`deck-${a.address}`).rounded(8).flex_none().px(9).py(7).gap(5).cursor_pointer()
       .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
-      .tooltip([title, [folder?.name, a.space_name].filter(Boolean).join(" / "), "Double-click: open it in the main layout"].join("\n"))
+      .tooltip([title, [alias(folder?.name, x.hide), spaceName].filter(Boolean).join(" / "), "Double-click: open it in the main layout"].join("\n"))
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pick(a, e.click_count === 2); })
       .child(h_flex().gap(7).items_center()
         // The sidebar's station: framed in the folder's color, filled with the status.
@@ -68,12 +70,12 @@ export default class Deck extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).when(on, (el) => el.font_medium()).child(title))
         .child(div().flex_none().text_size(10.5).text_color(t.dim).child(age(a.since, x.now))))
       .child(h_flex().gap(5).items_center().pl(17).text_size(11).text_color(t.dim)
-        .child(div().flex_shrink(1).min_w(0).max_w(120).truncate().child(a.space_name))
+        .child(div().flex_shrink(1).min_w(0).max_w(120).truncate().child(spaceName))
         .when(Boolean(branch), (el) => el
           .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none())
           .child(div().flex_shrink(2).min_w(0).truncate().text_color(t.muted).child(branch)))
         .child(div().flex_1())
-        .when(Boolean(it), (el) => el.child(this.pr(it, t, `deck-pr-${a.address}`))));
+        .when(Boolean(it) && !x.hide, (el) => el.child(this.pr(it, t, `deck-pr-${a.address}`))));
   }
 
   render() {
@@ -83,6 +85,7 @@ export default class Deck extends View {
     const ps = panes();
     const x = {
       now: Date.now(),
+      hide: Boolean(shared("mh.hide")),
       shown: focused()?.agent ?? null,
       spaceOf: new Map(spaces().map((s) => [s.id, s])),
       paneOf: new Map(ps.map((p) => [p.pane, p])),

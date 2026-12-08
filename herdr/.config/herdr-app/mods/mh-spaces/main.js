@@ -28,6 +28,7 @@ import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
 import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
+import { alias } from "./alias.js";
 
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -1013,6 +1014,7 @@ export default class Spaces extends View {
     // What each agent says it waits on or did (its own report), for the line under its row.
     this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
     this.unreadIds = new Set((shared("mh.unread") ?? []).map((e) => e.space));
+    this.hide = Boolean(shared("mh.hide")); // screen-share mode: alias.js
     for (const a of agents()) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
     const folded = new Set(shared("space-folders.folded") ?? []);
     const out = [];
@@ -1120,7 +1122,7 @@ export default class Spaces extends View {
       .on_mouse_move((_e, cx) => this.overHead(f.id, cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead(f.id, cx))
       .child(svg("mods/workspace-chrome/folder.svg").size(12).flex_none().text_color(color))
-      .child(div().flex_1().min_w(0).truncate().child(f.name.toUpperCase()))
+      .child(div().flex_1().min_w(0).truncate().child(alias(f.name, this.hide).toUpperCase()))
       .when(Boolean(add), (el) => el.child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(6).tooltip(add.tip)
         .hover((st) => st.bg(t.selected).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -1157,7 +1159,7 @@ export default class Spaces extends View {
     const top = urgent(members);
     return railCell(h_flex().id(`rail-${id}`).w(RAIL_CELL).h(12).mt(4).px(6).items_center().rounded(6).cursor_pointer()
       .hover((st) => st.bg(t.hover))
-      .tooltip(`${name} · ${members.length}`)
+      .tooltip(`${alias(name, this.hide && !["Other", "SSH"].includes(name))} · ${members.length}`)
       .on_click(() => this.fold(id))
       .child(div().flex_1().h(folded ? 3 : 1).rounded(1).bg(folded && top ? t[top] : color)));
   }
@@ -1230,7 +1232,7 @@ export default class Spaces extends View {
   label(w) {
     const mine = this.agentsOf.get(w.id) ?? [];
     const lead = mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
-    return (!w.named && (this.titles.get(lead?.address) || telling(lead))) || w.name;
+    return (!w.named && (this.titles.get(lead?.address) || telling(lead))) || alias(w.name, this.hide);
   }
 
   tabDots(w, t) {
@@ -1288,7 +1290,7 @@ export default class Spaces extends View {
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
     const counts = mine.filter((a) => a.status !== "idle").length > 1 ? crew : [];
-    const repo = !r.folder && label !== w.name ? w.name : null;
+    const repo = !r.folder && label !== alias(w.name, this.hide) ? alias(w.name, this.hide) : null;
     const agents = mine.length > 1 ? `${mine.length} agents` : null;
     // The folder header shows its checkout's branch: a row repeats a branch only when it is on another one (a worktree).
     const branches = this.rowBranches(r, g);
@@ -1385,8 +1387,8 @@ export default class Spaces extends View {
           repo && [div().flex_none().max_w(110).truncate().child(repo)],
           ...branches.map((b, i) => [svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none(),
             // Another agent's branch names who is on it; the row's own is in the card.
-            div().id(`space-branch-${w.id}-${i}`).min_w(0).flex_shrink(i ? 2 : 1).truncate().text_color(t.muted).child(b.branch)
-              .when(b.who.length > 0, (el) => el.tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n"))),
+            div().id(`space-branch-${w.id}-${i}`).min_w(0).flex_shrink(i ? 2 : 1).truncate().text_color(t.muted).child(alias(b.branch, this.hide))
+              .when(b.who.length > 0 && !this.hide, (el) => el.tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n"))),
             ...(b.ahead > 0 ? [div().flex_none().text_color(t.ansi2).child(`↑${b.ahead}`)] : []),
             ...(b.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${b.behind}`)] : [])]),
           agents && [div().flex_none().child(agents)],
@@ -1403,6 +1405,7 @@ export default class Spaces extends View {
 
   // The folder checkout's branch on a faint tint of the folder's color, on the metro line between its name and its spaces.
   branchLine(id, branch, color, track, t) {
+    branch = alias(branch, this.hide);
     return h_flex().id(`folder-branch-${id}`).relative().h(24).flex_none().pl(27).pr(8).items_center().tooltip(branch)
       .child(div().absolute().left(13).top(2).bottom(0).w(2).bg(track))
       .child(h_flex().min_w(0).h(18).px(6).gap(4).items_center().rounded(6).bg(color.slice(0, 7) + "14").text_size(10.5).text_color(t.muted)
@@ -1461,7 +1464,7 @@ export default class Spaces extends View {
     const sign = mark(w.status, t, 11);
     return railCell(h_flex()
       .id(`space-${w.id}`)
-      .tooltip(w.machine ? `${w.name} · ${w.machine}` : w.name)
+      .tooltip(w.machine ? `${alias(w.name, this.hide)} · ${w.machine}` : alias(w.name, this.hide))
       .relative()
       .w(RAIL_CELL)
       .h(26)

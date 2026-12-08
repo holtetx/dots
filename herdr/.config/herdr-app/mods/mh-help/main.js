@@ -30,6 +30,7 @@ const DESCRIBE = {
   "mod.open:mh-picker": [SESSIONS, "Go to a tab"],
   "mh-tabs.layout": [APP, "Deck: every agent as a card by status, and back (also DECK in the tab bar)"],
   "mh-tabs.quick": [SESSIONS, "Quick terminal: a shell over the window, in the shown space's folder; again hides it and it keeps running (also in the + menu)"],
+  "mh-tabs.hide": [APP, "Hide names for screen sharing: fake folder, repo and branch names, and back (terminal text is not hidden)"],
   "mh-tabs.usage": [APP, "Usage: what I use in Herdr, live, last 7 days"],
   "mh-tabs.test-toast": [APP, "Show a sample toast; again for the next kind"],
   "mod.open:mh-open": [SESSIONS, "Open a recent folder as a space, tab or pane"],

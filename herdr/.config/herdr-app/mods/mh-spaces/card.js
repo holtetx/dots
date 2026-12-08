@@ -8,6 +8,7 @@ import { WORDS, chip, darkOf, frame, mark } from "./pixel.js";
 import { CHECK_LOOK, FINAL, GH, badge, colorOf } from "./github.js";
 import { GREEN, RED, YELLOW } from "./jira.js";
 import { tilde } from "./folders.js";
+import { alias, aliasPath } from "./alias.js";
 
 // The session's latest prompt, from the file hooks/herdr-title.sh keeps (this computer only).
 export function loadPrompts(view, w, cx) {
@@ -51,14 +52,14 @@ export function spaceCard(view, r, g, t) {
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(view.label(w)))
     .child(h_flex().gap(6).items_center().min_w(0)
       .child(svg("mods/workspace-chrome/folder.svg").size(11).flex_none().text_color(r.line ?? t.dim))
-      .child(div().min_w(0).truncate().child([folder && tilde(folder, here), w.machine].filter(Boolean).join(" · ") || w.name)))
+      .child(div().min_w(0).truncate().child([folder && aliasPath(tilde(folder, here), view.hide), w.machine].filter(Boolean).join(" · ") || alias(w.name, view.hide))))
     .when(Boolean(g?.branch), (el) => el.child(h_flex().gap(6).items_center().min_w(0)
       .child(svg("mods/workspace-chrome/git-branch.svg").size(11).flex_none().text_color(t.dim))
-      .child(div().min_w(0).truncate().text_color(t.foreground).child(g.branch))
+      .child(div().min_w(0).truncate().text_color(t.foreground).child(alias(g.branch, view.hide)))
       .when(Boolean(g.linked), (el) => el.child(div().flex_none().text_color(t.dim).child("worktree")))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`↑${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`↓${g.behind}`)))))
-    .when(urls.length > 0, (el) => el.child(head(t, "LINKS")).children(urls.slice(0, 6).map((u, i) => {
+    .when(urls.length > 0 && !view.hide, (el) => el.child(head(t, "LINKS")).children(urls.slice(0, 6).map((u, i) => {
       const it = view.items[u];
       const [word, color] = it ? review(it, t) : ["", t.dim];
       const ci = it?.kind === "pr" && !FINAL.has(it.state) ? CHECK_LOOK[it.ci] : null;
@@ -70,7 +71,7 @@ export function spaceCard(view, r, g, t) {
     })).when(urls.length > 6, (el) => el.child(div().text_color(t.dim).child(`+${urls.length - 6} more`))))
     .when(mine.length > 0, (el) => el.child(head(t, mine.length > 1 ? `${mine.length} AGENTS` : "AGENT")).children(mine.flatMap((a) => {
       const pct = context(a);
-      const prompt = view.prompts?.get(a.address);
+      const prompt = !view.hide && view.prompts?.get(a.address);
       const recap = a.status !== "working" && view.recaps.get(a.address);
       const sign = mark(a.status, t, 11);
       return [

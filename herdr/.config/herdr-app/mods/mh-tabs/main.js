@@ -1,6 +1,6 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { button, mark } from "./pixel.js";
+import { button, chip, mark } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
@@ -239,6 +239,11 @@ export default class Tabs extends View {
         // The space that has waited longest unread (mh-spaces keeps the list), but the shown one.
         if (command === "unread-next") {
           unreadNext();
+          continue;
+        }
+        // Screen-share mode: fake folder, repo and branch names in every mh-* mod (alias.js).
+        if (command === "hide") {
+          setShared("mh.hide", !shared("mh.hide"));
           continue;
         }
         if (command === "reopen") {
@@ -522,6 +527,9 @@ export default class Tabs extends View {
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 574 })))
+      .when(Boolean(shared("mh.hide")), el => el.child(chip("NAMES HIDDEN", t.ansi3).id("hide-off").cursor_pointer()
+        .tooltip("Folder, repo and branch names are faked for screen sharing. Terminal text is not hidden. Click to show names again (⌃A H).")
+        .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.hide", "click"); setShared("mh.hide", false); })))
       .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
         .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
         .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")

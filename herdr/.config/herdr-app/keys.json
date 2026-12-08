@@ -105,6 +105,7 @@
     "ctrl-a l": "mod.open:mh-lunch",
     "ctrl-a shift-n": "mh-tabs.test-toast",
     "ctrl-`": "mh-tabs.quick",
+    "ctrl-a h": "mh-tabs.hide",
     "ctrl-a u": "mh-tabs.usage",
     "ctrl-a n": "mh-tabs.unread-next",
     "ctrl-a w": "mh-tabs.watch",

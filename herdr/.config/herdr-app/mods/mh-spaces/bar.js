@@ -5,6 +5,7 @@ import { h_flex } from "gpui-base";
 import { agents, exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
 import { WORDS, darkOf } from "./pixel.js";
 import { BLUE } from "./jira.js";
+import { alias } from "./alias.js";
 import { FINAL, badge, isPr, prsOf, spacePr } from "./github.js";
 import { track } from "./stats.js";
 
@@ -163,13 +164,15 @@ export function barRender(view) {
   const crew = team(t);
   if (!g) return bar.child(div().flex_1()).when(Boolean(crew), (el) => el.child(crew));
   const d = view.diff[JSON.stringify([g.machine, g.top])];
-  const prs = prsHere(f, gh);
+  const hide = Boolean(shared("mh.hide"));
+  // A PR's title names the work: not shown while names are hidden.
+  const prs = hide ? [] : prsHere(f, gh);
   const icon = (path) => svg(path).size(13).flex_none().text_color(t.dim);
   return bar
     .child(h_flex().id("bar-branch").flex_none().max_w(300).gap(6).items_center()
-      .tooltip(g.linked ? `${g.branch} (worktree)` : g.branch)
+      .tooltip(alias(g.branch, hide) + (g.linked ? " (worktree)" : ""))
       .child(icon("mods/workspace-chrome/git-branch.svg"))
-      .child(div().min_w(0).truncate().text_color(t.foreground).child(g.branch))
+      .child(div().min_w(0).truncate().text_color(t.foreground).child(alias(g.branch, hide)))
       .when(g.linked, (el) => el.child(div().flex_none().text_color(t.dim).child("worktree")))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`↑${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`↓${g.behind}`))))
@@ -181,7 +184,7 @@ export function barRender(view) {
       ];
       return el
         .when(Boolean(b?.files), (el) => el.child(h_flex().id("bar-branch-diff").flex_none().gap(6).items_center()
-          .tooltip(`This branch compared with ${d.base}`)
+          .tooltip(`This branch compared with ${alias(d.base, hide)}`)
           .child(icon("mods/mh-spaces/file-diff.svg"))
           .child(plural(b.files, "file"))
           .children(counts(b))))
