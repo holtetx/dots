@@ -1,10 +1,10 @@
-import { View, div, svg, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { button } from "./pixel.js";
+import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { button, mark } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
-import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines } from "herdr";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -110,10 +110,21 @@ function navigate(command) {
 }
 
 const LAVENDER = "#b4befe";
+// The tab row's gap, counted in hidden().
+const GAP = 6;
 
 export default class Tabs extends View {
   init(_props, cx) {
+    // Opened as the popup listing the tabs scrolled out of view (a count beside the tabs).
+    if (props()?.hidden) {
+      this.menu = { ids: props().hidden, at: 0, focus: cx.focus_handle(), scroll: ScrollHandle.new() };
+      this.menu.focus.focus();
+      return;
+    }
     this.pressed = null;
+    this.shown = [];
+    this.widths = new Map();
+    this.edges = { left: [], right: [] };
     this.hovered = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
@@ -176,6 +187,67 @@ export default class Tabs extends View {
     });
   }
 
+  // The scroll position only settles after layout: look once things have moved (from Herdr's sheet-tabs).
+  measure(cx) {
+    if (!this.shown.length || this.measuring) return;
+    this.measuring = cx.timer.after(30, cx => {
+      this.measuring = null;
+      const next = this.hidden(), key = e => `${e.left}|${e.right}`;
+      if (key(next) !== key(this.edges)) { this.edges = next; cx.notify(); }
+    });
+  }
+
+  // Tabs at least partly scrolled out of view on each side, nearest first.
+  hidden() {
+    const off = this.scroll.offset().x, view = this.scroll.viewport_size().width;
+    const left = [], right = [];
+    if (view <= 0) return { left, right };
+    let x = 0;
+    for (const { id } of this.shown) {
+      const w = this.widths.get(id);
+      if (w === undefined) return this.edges;
+      if (x < off - 1) left.unshift(id);
+      else if (x + w > off + view + 1) right.push(id);
+      x += w + GAP;
+    }
+    return { left, right };
+  }
+
+  // The popup: the hidden tabs of one side, up/down and enter or a click.
+  renderMenu(t) {
+    const close = () => closeOverlay(props().overlay);
+    const all = panes();
+    const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
+    const pick = tab => { close(); run("tab.select", { id: tab.id }); };
+    return v_flex().id("hidden-tabs").track_focus(this.menu.focus).w_full().min_h(0).p(5).gap(2).bg(t.popover).text_size(12.5)
+      .when(tabs.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.menu.scroll))
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") close();
+        else if ((e.key === "up" || e.key === "down") && tabs.length) {
+          this.menu.at = (this.menu.at + (e.key === "down" ? 1 : tabs.length - 1)) % tabs.length;
+          if (tabs.length > 9) this.menu.scroll.scroll_to_item(this.menu.at);
+        }
+        else if (e.key === "enter") { if (tabs[this.menu.at]) pick(tabs[this.menu.at]); }
+        else return;
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .children(tabs.map((tab, i) => {
+        const lead = all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
+        const program = lead?.program;
+        const name = label(tab, lead, () => terminals().find((k) => k.address === lead.terminal)?.labels?.["mh.description"]?.trim());
+        // Nothing for idle or a plain terminal (status null).
+        const status = mark(tab.status, t);
+        return h_flex().id(`hidden-tab-${tab.id}`).h(29).px(8).gap(8).rounded(6).items_center().flex_none().border_1()
+          .border_color(i === this.menu.at ? LAVENDER + "4d" : "#00000000").when(i === this.menu.at, el => el.bg(LAVENDER + "29"))
+          .text_color(t.foreground).hover(s => s.bg("#ffffff0d")).cursor_pointer()
+          .on_click(() => pick(tab))
+          .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
+          .child(div().flex_1().min_w(0).truncate().child(name))
+          .when(Boolean(status), el => el.child(status));
+      }));
+  }
+
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
   // small events per gesture: a short swipe or one smoothed notch (about
   // 25 px) switches one tab, a longer swipe keeps going a tab per 60 px, at
@@ -231,8 +303,9 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
+    if (this.menu) return this.renderMenu(t);
     const blocked = agents().filter((a) => a.status === "blocked").length;
     if (blocked !== this.badge) {
       this.badge = blocked;
@@ -259,7 +332,11 @@ export default class Tabs extends View {
       return h_flex().id(`tab-${c.id}`).h(26).px(10).gap(7).items_center().flex_none().rounded(10).border_1().text_size(12.5)
         .border_color(c.active ? LAVENDER + "4d" : "#00000000").when(c.active, el => el.bg(LAVENDER + "29").font_medium())
         // A rename or status dot on this or an earlier tab can push the active one out.
-        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
+        .on_size_change((size, cx) => {
+          this.widths.set(c.id, size.width / settings().zoom);
+          if (i <= active) { this.scroll.scroll_to_item(active); cx.notify(); }
+          this.measure(cx);
+        })
         .text_color(c.active ? t.foreground : t.muted)
         .hover(s => s.text_color(t.foreground).bg(c.active ? LAVENDER + "29" : "#ffffff0d"))
         .on_hover((on, cx) => { if (on) this.hovered = c.id; else if (this.hovered === c.id) this.hovered = null; cx.notify(); })
@@ -279,6 +356,29 @@ export default class Tabs extends View {
           .when(c.status === "blocked", d => d.loop("opacity", { from: 0.3, to: 1, period: 700 }))))
         .when(c.active || this.hovered === c.id, el => el.child(div().id(`close-${c.id}`).text_color(LAVENDER + "b3").hover(s => s.text_color(LAVENDER)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(10))));
     };
+    this.shown = shown;
+    const ids = new Set(shown.map(tab => tab.id));
+    for (const id of this.widths.keys()) if (!ids.has(id)) this.widths.delete(id);
+    if (!shown.length) {
+      this.measuring?.cancel();
+      this.measuring = null;
+      this.edges = { left: [], right: [] };
+    }
+    const shape = `${[...ids]}|${selected}|${this.rowWidth}`;
+    if (shape !== this.shape) { this.shape = shape; this.measure(cx); }
+    const hiddenLeft = this.edges.left.filter(id => ids.has(id)), hiddenRight = this.edges.right.filter(id => ids.has(id));
+    // How many tabs are off that side; a click lists them.
+    const more = (side, hidden) => button(h_flex(), t, false).id(`more-${side}`).h(24).px(8).flex_none().items_center()
+      .text_size(10.5).font_bold().text_color(t.muted).hover(s => s.text_color(t.foreground))
+      .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
+      .on_mouse_down("left", stop).on_click(() => {
+        track("mh-tabs.more", "click");
+        openOverlay({ mod: "mh-tabs", kind: "popup", width: 240, height: Math.min(310, hidden.length * 31 + 10), props: { hidden } });
+      })
+      .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`);
+    const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
+    const fade = side => div().absolute().top(0).h_full().w(28).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
+      .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -300,10 +400,16 @@ export default class Tabs extends View {
     const ci = CI[shared("pr.ci")];
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(6).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => this.wheel(e))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(6).overflow_x_scrollbar().track_scroll(this.scroll)
-        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
-        .children(shown.map(item)))
+      .on_size_change(({ width }, cx) => { if (width !== this.rowWidth) { this.rowWidth = width; cx.notify(); } })
+      .on_scroll_wheel((e, cx) => { this.wheel(e); this.measure(cx); })
+      .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))
+      .child(div().relative().flex_1().min_w(0).h_full()
+        .child(h_flex().id("tab-scroll").size_full().items_center().gap(GAP).overflow_x_scroll().track_scroll(this.scroll)
+          .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } this.measure(cx); })
+          .children(shown.map(item)))
+        .when(hiddenLeft.length > 0, el => el.child(fade("left")))
+        .when(hiddenRight.length > 0, el => el.child(fade("right"))))
+      .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "FILES", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "CHANGES", "mods/changes/changes.svg")))
