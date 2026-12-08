@@ -35,5 +35,6 @@
   { "f": "mh-tabs.layout", "key": "⌘⇧L or DECK", "text": "the deck: every agent as a card by status, with the picked one's terminal below" },
   { "f": "mh-tabs.back", "key": "‹ › in the tab bar, or ⌃⌘, and ⌃⌘.", "text": "back and forward through the spaces and tabs you were in; the mouse's side buttons work over the tab bar and sidebar" },
   { "f": "mh-tabs.unread-next", "key": "N unread in the git bar, or ⌃A N", "text": "go to the space that has waited longest since its agent finished; right-click a space to mark it unread" },
-  { "f": "mh-tabs.quick", "key": "⌃` or + in the tab bar", "text": "a quick terminal over the window; the same key hides it and the shell keeps running" }
+  { "f": "mh-tabs.quick", "key": "⌃` or + in the tab bar", "text": "a quick terminal over the window; the same key hides it and the shell keeps running" },
+  { "f": "mh-tabs.reopen", "key": "⌘⇧T or + in the tab bar", "text": "reopen the tab you closed last, with the same Claude conversation" }
 ]

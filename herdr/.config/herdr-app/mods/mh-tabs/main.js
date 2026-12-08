@@ -5,7 +5,8 @@ import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
 import { can, empty, go, visit } from "./nav.js";
-import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, hc, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
+import { closedOf, push, reopen, tabsOf } from "./closed.js";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, hc, home, appHome, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -183,6 +184,21 @@ export default class Tabs extends View {
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     watchUsage(cx);
+    // Closed tabs, for cmd-shift-t: every tab is noted on each pass, since a tab closed by
+    // the menu or by its program ending is seen only once its labels are gone. Shared, so
+    // the + menu can offer it; only the main window keeps it.
+    if (appHome() === `${home()}/.config/herdr-app`) {
+      let seen = null;
+      cx.timer.every(2000, () => {
+        const now = tabsOf(spaces(), panes(), terminals());
+        // An empty list is the app starting or a core away.
+        if (seen && Object.keys(now).length) {
+          const gone = closedOf(seen, now);
+          if (gone.length) setShared("closed.tabs", push(shared("closed.tabs") ?? [], gone, Date.now()));
+        }
+        if (Object.keys(now).length) seen = now;
+      });
+    }
     // Keys (keys.json "mh-tabs.<command>"); copy-mode and fingers act on the focused terminal through mh-copy.
     cx.spawn(async (cx) => {
       for (;;) {
@@ -223,6 +239,15 @@ export default class Tabs extends View {
         // The space that has waited longest unread (mh-spaces keeps the list), but the shown one.
         if (command === "unread-next") {
           unreadNext();
+          continue;
+        }
+        if (command === "reopen") {
+          const list = shared("closed.tabs") ?? [];
+          const rec = list.at(-1);
+          if (!rec) { notify({ title: "No closed tab to reopen", level: "info", timeout: 3000 }); continue; }
+          setShared("closed.tabs", list.slice(0, -1));
+          const { command: name, args } = reopen(rec, spaces().map((s) => s.id));
+          run(name, args);
           continue;
         }
         if (command === "layout") {
@@ -496,7 +521,7 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
-      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 543 })))
+      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 574 })))
       .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
         .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
         .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")

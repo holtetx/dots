@@ -37,6 +37,7 @@ const DESCRIBE = {
 
   "mh-tabs.back": [SPACES, "Back to the space and tab shown before (also ‹ in the tab bar, and the mouse's back button over the tab bar or sidebar)"],
   "mh-tabs.forward": [SPACES, "Forward again (› in the tab bar)"],
+  "mh-tabs.reopen": [SPACES, "Reopen the tab closed last: the same Claude conversation in the same space, else a shell in its folder (also in the + menu)"],
   "space.new": [SPACES, "New space"],
   "space.rename": [SPACES, "Rename the space"],
   "mh-tabs.space-next": [SPACES, "Next space, in sidebar order"],

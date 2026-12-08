@@ -106,6 +106,11 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - The shell is a core terminal started with `hc run --keep --label mh.quick=1` and no `herdr.space` label, so it is in no space, tab or sidebar. One per Mac: the next press finds the live one by its label, also after a restart, so it keeps the folder it was started in. `mods/mh-quick` is its title bar (what the window is dragged by) and sets `shared("quick.overlay")` while the window is open.
 - It does not take the keyboard when it opens: click in it. Herdr 0.1.21 has no command that focuses a terminal in a window (`pane.focus {terminal}` answers "no such pane"). A layout switch closes it; the key brings it back.
 
+## Reopen a closed tab (`cmd-shift-t`, Reopen closed tab in the `+` menu)
+
+- `mh-tabs` notes every local tab every 2 s (`tabsOf()` in `mods/mh-tabs/closed.js`: space, name, folder, `claude.session`), because a tab closed by the menu or by its program ending is seen only after its labels are gone. A tab missing at the next pass goes on `shared("closed.tabs")` (the last 20, newest last); more than 3 gone at once is a machine dropping, not a close. Only the main window keeps the list.
+- Reopen takes the newest: `tab.new` in its space with `claude --resume <id>` in the session's folder, or a shell in the folder when it had no Claude; a new space when its space is gone. Test: `node --test mods/mh-tabs/closed.test.mjs`.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.
