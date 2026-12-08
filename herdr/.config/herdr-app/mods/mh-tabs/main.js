@@ -267,6 +267,7 @@ export default class Tabs extends View {
           setShared("mh.hide", !shared("mh.hide"));
           continue;
         }
+        if (command === "agents") { setShared("sidebar.mode", shared("sidebar.mode") === "agents" ? "spaces" : "agents"); continue; }
         if (command === "run") { runNow("key"); continue; }
         if (command === "reopen") {
           const list = shared("closed.tabs") ?? [];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { marksIn, nextUnread, spaceOfTerminal, unreadOf } from "./unread.js";
+import { marksIn, nextUnread, spaceOfTerminal, unreadOf, needsYou } from "./unread.js";
 
 const term = (address, space, labels = {}) => ({ address, state: "live", labels: { "herdr.space": space, ...labels } });
 
@@ -36,4 +36,18 @@ test("nextUnread: skips the shown space", () => {
   assert.equal(nextUnread(list, "a").space, "b");
   assert.equal(nextUnread(list, "x").space, "a");
   assert.equal(nextUnread([{ space: "a" }], "a"), null);
+});
+
+test("needsYou: blocked agents and unread spaces' agents, longest wait first, not the focused one", () => {
+  const agents = [
+    { address: "t1", space: "s1", pane: "p1", status: "blocked", since: 300 },
+    { address: "t2", space: "s2", pane: "p2", status: "done", since: 100 },
+    { address: "t3", space: "s3", pane: "p3", status: "working", since: 50 },
+    { address: "t4", space: "s4", pane: "p4", status: "idle", since: 10 },
+    { address: "t5", space: "s5", pane: "p5", status: "blocked", since: 5 },
+  ];
+  const unread = [{ space: "s2", terminal: "t2" }, { space: "s4", terminal: null }, { space: "gone", terminal: null }];
+  assert.deepEqual(needsYou(agents, unread, "p5").map((a) => a.address), ["t4", "t2", "t1"]);
+  assert.deepEqual(needsYou(agents, [], null).map((a) => a.address), ["t5", "t1"]);
+  assert.deepEqual(needsYou([], unread, null), []);
 });

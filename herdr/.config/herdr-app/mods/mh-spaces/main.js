@@ -29,6 +29,7 @@ import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 import { alias } from "./alias.js";
+import { agentRows, agentsMode, inboxSection, modeSwitch, releaseOrder } from "./inbox.js";
 
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -1506,13 +1507,17 @@ export default class Spaces extends View {
     this.reindex(sp, ps);
     this.publish(sp, ps);
     this.publishFolders();
-    const list = this.grouped(t, collapsed);
+    // grouped() also gathers what the cards read (titles, recaps), so it runs in both modes.
+    const byFolder = this.grouped(t, collapsed);
+    const byAgent = !collapsed && agentsMode();
+    if (!byAgent) releaseOrder();
+    const list = byAgent ? agentRows(this, t) : byFolder;
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find((p) => p.active)?.id;
     if (active !== this.revealed || this.activeAt !== this.revealedAt) {
       this.revealed = active;
       this.revealedAt = this.activeAt;
-      if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
+      if (this.activeAt >= 0 && !byAgent) this.scroll.scroll_to_item(this.activeAt);
     }
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       // The mouse's side buttons: mh-tabs keeps the history (nav.js).
@@ -1520,15 +1525,16 @@ export default class Spaces extends View {
       .on_mouse_down("forward", () => run("mh-tabs.forward-mouse"))
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.font_semibold().child("SPACES"))
+        .when(!collapsed, el => el.pl(9).child(modeSwitch(t)))
         .child(button(div(), t, false).id("space-new").size(24).flex_none().flex().items_center().justify_center().text_color(t.muted).hover(s => s.text_color(t.foreground))
           .tooltip("New space · right-click: on another machine, or a folder")
           .on_click(() => { track("mh-spaces.sidebar.new", "click"); run("space.new"); })
           .on_mouse_down("right", () => openOverlay({ mod: "mh-menu", kind: "popup", width: 240, height: 300, props: { tab: "new" } }))
           .child(svg("mods/workspace-chrome/plus.svg").size(14))))
+      .children([inboxSection(this, t, collapsed)].filter(Boolean))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above growing, or the window resizing, shrinks this list and can push the active space out.
-        .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
+        .on_size_change((_size, cx) => { if (this.activeAt >= 0 && !byAgent) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
         .children(list))
       .children([watchSection(this, t, collapsed)].filter(Boolean));

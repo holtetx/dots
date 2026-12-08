@@ -36,3 +36,16 @@ export function nextUnread(list, shown) {
   const rest = list.filter((e) => e.space !== shown);
   return rest[0] ?? null;
 }
+
+// The inbox (NEEDS YOU): agents that wait on the person: blocked ones, and the agent of each
+// unread space. Not the one in the focused pane: it is being looked at. Longest wait first.
+export function needsYou(agents, unread, focusedPane) {
+  const byAddress = new Map(agents.map((a) => [a.address, a]));
+  const out = new Map();
+  for (const a of agents) if (a.status === "blocked") out.set(a.address, a);
+  for (const e of unread) {
+    const a = byAddress.get(e.terminal) ?? agents.find((x) => x.space === e.space);
+    if (a) out.set(a.address, a);
+  }
+  return [...out.values()].filter((a) => a.pane !== focusedPane).sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity));
+}

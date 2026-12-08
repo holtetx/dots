@@ -105,6 +105,7 @@
     "ctrl-a l": "mod.open:mh-lunch",
     "ctrl-a shift-n": "mh-tabs.test-toast",
     "ctrl-`": "mh-tabs.quick",
+    "ctrl-a a": "mh-tabs.agents",
     "ctrl-a h": "mh-tabs.hide",
     "ctrl-a r": "mh-tabs.run",
     "ctrl-a u": "mh-tabs.usage",

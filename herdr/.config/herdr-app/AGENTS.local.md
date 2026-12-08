@@ -132,6 +132,14 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 - The rail's footer (44 px) shows one gauge, the 5-hour limit.
 - `layouts/mh-glass.json` ("Glass" in Settings > Look) is a first cut, not polished: `mh.json` with `window_blur`, transparent `canvas`, translucent `chrome` and `background`, `terminal_opacity` 0.72, square panes and blocks, and a 10 px gap. Dark only (its colours are hex with alpha). `herdr-app shot` does not show the desktop behind the window, so judge it on the screen. It is a copy: a change to `mh.json`'s tree must be made here too.
 
+## Inbox and agents list (sidebar)
+
+The owner asked for these back on 2026-12-08; the session archive stays out.
+
+- NEEDS YOU: pinned above the folder list, outside its scroll, a card per agent that waits on you: blocked ones, and the agent of each unread space (`needsYou()` in `mods/mh-spaces/unread.js`, tested). Not the agent in the focused pane. A card has the title, the recap line (else the space) and the age; a click goes to the agent. Not drawn when empty, in the rail, or in the agents list.
+- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). It calls `setAgentOrder()` with that order, so `cmd-]` and `cmd-[` follow the list; back on SPACES the order is released.
+- Code: `mods/mh-spaces/inbox.js`.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.
@@ -234,7 +242,7 @@ Choices the owner made. Do not change them without a question.
 ## Decided against
 
 - No `cmd-s` key, no tmux split, rename or layout keys.
-- No agents list and no session archive in the sidebar.
+- No session archive (in the sidebar or `cmd-k`).
 - `review-pr` (a shared team skill) does not call herdr-link. A rule in `~/.claude/CLAUDE.md` does that. Both are on the work Mac only, not in dots.
 - The worktree options stay (`alt-shift-c`, picker, board and tasks rows).
 - No generated lunch images: Claude's SVG drawings looked bad, and the Gemini free tier allows 0 image requests.
