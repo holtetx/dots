@@ -39,5 +39,8 @@ jq -nc '{hook_event_name: "PreToolUse", tool_use_id: "u2", tool_input: {subagent
 jq -nc '{hook_event_name: "PreToolUse", tool_use_id: "u3", tool_input: {subagent_type: "Explore", description: "Second task"}}' | run
 jq -nc --arg p "$tr/s.jsonl" '{hook_event_name: "SubagentStart", agent_id: "b2", agent_type: "Explore", transcript_path: $p}' | run
 jq -e 'any(.[]; .name == "Second task" and (.file | endswith("agent-b2.jsonl")))' <<<"$(label)" >/dev/null || fail "meta name: $(label)"
+# ...and it took its own description, not the oldest: its sibling, with no meta file yet, gets the right one.
+jq -nc --arg p "$tr/s.jsonl" '{hook_event_name: "SubagentStart", agent_id: "b1", agent_type: "Explore", transcript_path: $p}' | run
+jq -e 'any(.[]; .name == "First task" and (.file | endswith("agent-b1.jsonl")))' <<<"$(label)" >/dev/null || fail "sibling name: $(label)"
 rm -r "$tr"
 echo ok

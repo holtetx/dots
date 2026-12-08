@@ -32,15 +32,19 @@ SubagentStart)
   safe "$id" || exit 0
   mkdir -p "$run/pending"
   find "$run/pending" -type f -mmin +1 -delete 2>/dev/null
-  # The oldest description of this type. mv is atomic, so of starts that run together each claims a different one.
-  name=""
-  for p in $(ls -tr "$run/pending"); do
-    case "$p" in "$type"--*) mv "$run/pending/$p" "$run/claim-$id" 2>/dev/null && name=$(cat "$run/claim-$id") && rm -f "$run/claim-$id" && break ;; esac
-  done
-  # Claude Code's own record of this agent names it rightly where the claim can be another agent's (starts
-  # that run together each take the oldest description). Read it if it is there; never wait for it: this
-  # hook is on the agent's start path, and the sidebar reads the same file itself a moment later.
+  # Claude Code's own record of this agent names it. Read it if it is there; never wait for it: this hook is
+  # on the agent's start path, and the sidebar reads the same file itself a moment later.
   own=$(jq -r '.description // "" | gsub("\n"; " ")' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null)
+  # Claim a description of this type: the one that says the same when the record named the agent (so a
+  # sibling is not left with ours), else the oldest. mv is atomic, so starts that run together each get their own.
+  name=""
+  for pass in own oldest; do
+    for p in $(ls -tr "$run/pending"); do
+      case "$p" in "$type"--*) ;; *) continue ;; esac
+      [ "$pass" = own ] && { [ -n "$own" ] && [ "$(cat "$run/pending/$p" 2>/dev/null)" = "$own" ] || continue; }
+      mv "$run/pending/$p" "$run/claim-$id" 2>/dev/null && name=$(cat "$run/claim-$id") && rm -f "$run/claim-$id" && break 2
+    done
+  done
   [ -n "$own" ] && name=$own
   jq -nc --arg n "${name:-$type}" --arg t "$type" --arg f "${transcript%.jsonl}/subagents/agent-$id.jsonl" '{kind: "agent", name: $n, detail: $t, file: $f}' >"$run/agent-$id"
   relabel

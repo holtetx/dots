@@ -902,12 +902,16 @@ export default class Spaces extends View {
           let sub = this.subs.get(file);
           if (!sub) {
             const text = await readTextFile(metaPath(file)).catch(() => null);
-            if (text === null) return;
-            this.subs.set(file, sub = { ...metaOf(text), branch: null });
+            // Not there yet, or caught half written: again on the next pass.
+            const meta = text === null ? null : metaOf(text);
+            if (!meta) return;
+            this.subs.set(file, sub = { ...meta, branch: null, asked: 0 });
             changed = true;
           }
-          // The agent names its branch once: a process every pass only until then.
+          // The agent names its branch once: a process every pass for the first minute, then every eighth
+          // pass (one that keeps Claude Code's own name is still asked, but rarely), and none once it is named.
           if (!sub.worktree || namedBranch(sub.branch)) return;
+          if (sub.asked++ >= 15 && sub.asked % 8) return;
           const r = await exec("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: sub.worktree, timeout: 3000 }).catch(() => null);
           const branch = r?.stdout?.trim() || null;
           if (branch !== sub.branch) { sub.branch = branch; changed = true; }
@@ -1072,10 +1076,11 @@ export default class Spaces extends View {
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const idleOpen = new Set(shared("spaces.idle-open") ?? []);
+    const drawnIds = new Set();
     const rows = (members, shut, key) => {
       const idle = shut || collapsed ? [] : members.filter(calm);
       const folds = new Set(idle);
-      const fold = idle.length >= 2 && idle.length < members.length;
+      const fold = idle.length >= 2 && members.some(busy);
       const open = fold && idleOpen.has(key);
       const sequence = fold ? [...members.filter((r) => !folds.has(r)), ...idle] : members;
       let drawn = 0;
@@ -1089,11 +1094,15 @@ export default class Spaces extends View {
             setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
           }, true));
         }
-        if ((shut && !r.w.active) || (fold && !open && folds.has(r))) {
+        if (shut && !r.w.active) {
           hidden.add(r.w.id);
           continue;
         }
+        // An idle row under a closed "N idle sessions" line is not drawn, but it is not hidden as a folded
+        // folder's are: the keys still reach it (it then shows, being the shown space), and it is still polled.
         r.n = order.push(r.w.id);
+        if (fold && !open && folds.has(r)) continue;
+        drawnIds.add(r.w.id);
         // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
         if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml(r.nested ? NEST : 8).mr(8).my(3).bg(t.border).opacity(0.5));
         if (r.w.active) this.activeAt = out.length;
@@ -1106,8 +1115,10 @@ export default class Spaces extends View {
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       // The checkout's branch belongs to the sessions that are using it: on their rows while any is busy,
       // under the folder's name only when none is.
-      const tied = members.some(busy);
-      for (const r of members) Object.assign(r, { folderBranch: tied && busy(r) ? null : branch, line: color });
+      // Only a busy session that is on that branch carries it: one in a worktree has its own.
+      const carries = (r) => busy(r) && Boolean(r.g) && !r.g.linked && r.g.branch === branch;
+      const tied = members.some(carries);
+      for (const r of members) Object.assign(r, { folderBranch: carries(r) ? null : branch, line: color });
       // A hairline between folders: the track used to mark where one ends.
       if (out.length && !collapsed) out.push(div().h(1).flex_none().mx(8).mt(8).mb(2).bg(t.border));
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
@@ -1126,6 +1137,9 @@ export default class Spaces extends View {
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
     this.hidden = hidden;
+    // A row that went away under the pointer (folded, closed, the rail) never says "left": its card would stay open.
+    if (this.card && !drawnIds.has(this.card)) this.card = null;
+    for (const k of this.cardOver) if (!drawnIds.has(k.slice(k.indexOf(":") + 1))) this.cardOver.delete(k);
     for (const [key, value] of [["spaces.order", order], ["spaces.listed", listed]]) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? [])) setShared(key, value);
     return out;
   }
@@ -1386,6 +1400,7 @@ export default class Spaces extends View {
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== w.id && this.over === w.id && this.files(this.pressed, r), (el) => el.border_1().border_color(t.accent))
       .on_mouse_down("left", () => {
+        this.card = null; // a press or a drag is not a rest: the card goes, and comes back after the next rest
         this.pressed = w.id;
         this.over = w.id;
         this.overFolder = null;
@@ -1469,17 +1484,18 @@ export default class Spaces extends View {
   // What the pointer is over is kept as a set: going from one row to the next, "entered" and "left" come in either order.
   cardHover(id, over, cx, part = "row") {
     const on = this.cardOver, key = `${part}:${id}`;
-    const show = (to) => { if (this.card !== to) { this.card = to; cx.notify(); } };
+    // The timers notify through the context their task is given, not the handler's, which has returned by then.
+    const show = (to, cx) => { if (this.card !== to) { this.card = to; cx.notify(); } };
     if (!over) {
       on.delete(key);
-      if (!on.size) cx.spawn(async () => { await cx.sleep(250); if (!on.size) show(null); });
+      if (!on.size) cx.spawn(async (cx) => { await cx.sleep(250); if (!on.size) show(null, cx); });
       return;
     }
     // The pointer is over one space at a time: drop any other (a row that went away never says "left").
     for (const k of on) if (!k.endsWith(`:${id}`)) on.delete(k);
     on.add(key);
-    if (this.card) return show(id);
-    cx.spawn(async () => { await cx.sleep(400); if (on.has(key)) show(id); });
+    if (this.card) return show(id, cx);
+    cx.spawn(async (cx) => { await cx.sleep(400); if (on.has(key)) show(id, cx); });
   }
 
   // The folder checkout's branch on a faint tint of the folder's color, between its name and its spaces.

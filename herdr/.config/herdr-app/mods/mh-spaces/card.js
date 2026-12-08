@@ -43,9 +43,10 @@ function review(it, t) {
   return ["needs review", p(YELLOW)];
 }
 
-// A line of the card that does something on a click.
-const press = (el, id, t, what, act) => el.id(id).px(4).mx(-4).rounded(4).cursor_pointer().hover((s) => s.bg(t.hover))
+// Something in the card that acts on a click; press() is a whole line of it, with a hover fill.
+const click = (el, id, what, act) => el.id(id).cursor_pointer()
   .on_click((_e, cx) => { cx.stop_propagation(); track(`mh-spaces.card.${what}`, "click"); act(cx); });
+const press = (el, id, t, what, act) => click(el.px(4).mx(-4).rounded(4).hover((s) => s.bg(t.hover)), id, what, act);
 export const browse = (url) => (cx) => cx.spawn(async () => { await exec("open", [url]).catch(() => null); });
 
 const head = (t, text) => div().pt(4).text_size(10).font_semibold().text_color(t.dim).child(text);
@@ -99,5 +100,5 @@ export function spaceCard(view, r, g, t) {
       .child(div().w(12).flex_none().text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
       .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(it.file)?.name ?? it.name))
       .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(it.file)?.branch), view.hide) ?? it.detail))))))
-    .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => press(chip(`:${p}`, t.accent), `card-port-${w.id}-${p}`, t, "port", browse(`http://localhost:${p}`))))));
+    .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => click(chip(`:${p}`, t.accent).hover((s) => s.opacity(0.8)), `card-port-${w.id}-${p}`, "port", browse(`http://localhost:${p}`))))));
 }
