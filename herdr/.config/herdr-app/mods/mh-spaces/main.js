@@ -2,7 +2,7 @@
 // board and git state (shared("github"), "board.repos", "board.places", "git.spaces") with the other mh-spaces views.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle, HoverCard } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle, Popup } from "gpui-base";
 import { WORDS, action, button, chip, darkOf, ink, mark, spinner } from "./pixel.js";
 import { track } from "./stats.js";
 import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify, checking } from "herdr";
@@ -1305,12 +1305,15 @@ export default class Spaces extends View {
     r.ports = this.ports.get(w.id) ?? [];
     const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0) + (r.ports.length ? 22 : 0);
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
-    return HoverCard.new(`space-card-${w.id}`).anchor("top_left").open_delay(400).close_delay(120)
-      // Beside the sidebar, level with the row, so it never covers the rows under it.
-      .content(this.pressed === null ? div().ml(this.width - 12).mt(-height - 6).child(spaceCard(this, r, g, t)) : div()).trigger(v_flex()
+    // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
+    // which covered the rows under this one. Ours stays open only over the row and the card itself.
+    // The popup hangs from a 1 px point at the row's top right corner, not from the row: whatever a surface
+    // covers besides the card then lies outside the list (hung from the row, moving down a row was slow).
+    const open = this.card === w.id && this.pressed === null;
+    return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .on_hover((over, cx) => over && loadPrompts(this, w, cx))
+      .on_hover((over, cx) => { if (over) loadPrompts(this, w, cx); this.cardHover(w.id, over, cx); })
       // Under a header, the title lines up with the folder's name (8 + 12 icon + 7 gap).
       .pl(metro ? 27 : 8)
       .pr(8)
@@ -1404,7 +1407,29 @@ export default class Spaces extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.port", "click"); cx.spawn(async () => { await exec("open", [`http://localhost:${port}`]).catch(() => null); }); })))
-        .when(r.ports.length > 5, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${r.ports.length - 5}`))))));
+        .when(r.ports.length > 5, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${r.ports.length - 5}`)))))
+      .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
+        // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
+        .when(open, (el) => el.content(div().absolute().left(0).top(-7)
+          .child(spaceCard(this, r, g, t).id(`space-card-body-${w.id}`).on_hover((over, cx) => this.cardHover(w.id, over, cx, "card"))))));
+  }
+
+  // The hover card's open state. Over a row: its card after 400 ms, or at once if one is showing (a wait there reads as lag).
+  // Off every row and the card: closed after 250 ms, the time to cross from one to the other.
+  // What the pointer is over is kept as a set: going from one row to the next, "entered" and "left" come in either order.
+  cardHover(id, over, cx, part = "row") {
+    const on = this.cardOver ??= new Set(), key = `${part}:${id}`;
+    const show = (to) => { if (this.card !== to) { this.card = to; cx.notify(); } };
+    if (!over) {
+      on.delete(key);
+      if (!on.size) cx.spawn(async () => { await cx.sleep(250); if (!on.size) show(null); });
+      return;
+    }
+    // The pointer is over one space at a time: drop any other (a row that went away never says "left").
+    for (const k of on) if (!k.endsWith(`:${id}`)) on.delete(k);
+    on.add(key);
+    if (this.card) return show(id);
+    cx.spawn(async () => { await cx.sleep(400); if (on.has(key)) show(id); });
   }
 
   // The folder checkout's branch on a faint tint of the folder's color, on the metro line between its name and its spaces.
@@ -1513,7 +1538,6 @@ export default class Spaces extends View {
     this.publish(sp, ps);
     this.publishFolders();
     // grouped() also gathers what the cards read (titles, recaps), so it runs in both modes.
-    this.width = find(layout(), "sidebar")?.size?.px ?? 308;
     const byFolder = this.grouped(t, collapsed);
     const byAgent = !collapsed && agentsMode();
     syncOrder(byAgent || shared("layout") === "mh-deck");
