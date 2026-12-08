@@ -102,9 +102,10 @@ export default class Footer extends View {
       .text_size(11)
       .font_semibold()
       .text_color(t.muted)
-      .when(Boolean(session), (el) => el.child(context(session)))
+      // The rail is 44 px wide: room for one gauge, the 5-hour limit.
+      .when(Boolean(session) && !collapsed, (el) => el.child(context(session)))
       .children(
-        shown.map(({ key, short, long, seconds, w }) => {
+        (collapsed ? shown.slice(0, 1) : shown).map(({ key, short, long, seconds, w }) => {
           const stale = w.resets_at && w.resets_at < now;
           const pct = stale ? 0 : Math.round(w.used_percentage ?? 0);
           const fill = pct >= 90 ? t.blocked : pct >= 75 ? t.ansi3 : t.accent;
@@ -123,6 +124,6 @@ export default class Footer extends View {
       .when(!collapsed, (el) => el.child(div().flex_1()).child(h_flex().flex_none().gap(3)
         .child(iconButton("spacing", "mods/mh-spacing/sliders.svg", "Spacing, hints, links and sidebar", () => run("mod.open", { name: "mh-spacing" })))
         .child(settings)))
-      .when(collapsed, (el) => el.child(settings));
+      .when(collapsed && !shown.length, (el) => el.child(settings));
   }
 }

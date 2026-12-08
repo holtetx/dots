@@ -140,7 +140,10 @@
   ],
   "terminal_menu": "mh-menu",
   "toast": "mh-toast",
-  "theme": "pixel-hq",
+  "theme": {
+    "light": "pixel-hq-light",
+    "dark": "pixel-hq"
+  },
   "font": "JetBrains Mono",
   "ui_font": "JetBrains Mono",
   "padding": 8,

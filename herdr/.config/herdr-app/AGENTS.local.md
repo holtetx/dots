@@ -121,6 +121,16 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 
 - Shows when `shared("mh-run")` (`mh-state.json`, by hand: `{ "<folder>": [{ name, argv }] }`) has commands for the focused pane's folder, in a local space; the deepest configured folder wins (`runsFor()` in `mods/mh-tabs/runs.js`, test beside it). `▶` runs the shown command with `pane.split {direction: "down", argv}`; `▾` steps to the next command (Herdr has no menu a mod can open from a button without an overlay). The pick is kept per space until the app restarts.
 
+## Looks: layout options and the light theme
+
+- `layouts/mh.json` declares `options` (Settings > Look, kept in `settings.json` under `layouts.mh`):
+  - `pulse` (switch, on): a 2 px line that breathes on the focused pane's header while its agent works (`mh-pane`, `layoutOptions().pulse`).
+  - `header` (choice, `always` / `hover`): `hover` patches the pane header's `reveal`, so it shows only while the pointer is on the pane.
+  - `pets` (switch, off): shows the `pets` block, a 56 px strip at the foot of the sidebar with one creature per agent in its status colour (`mods/mh-pets`; the sprite is our own). A working one bobs, a blocked one blinks `!`; a click shows the agent. `.loop` animates only opacity, width, height, left and top.
+- Both layouts have `"theme": { "light": "pixel-hq-light", "dark": "pixel-hq" }` and follow the system's appearance (or `appearance` in `settings.json`). `themes/pixel-hq-light.json` is Catppuccin Latte. A hard-coded colour needs a light and a dark value: `markOf(name, dark)` darkens the folder pastels on a light theme (in `folders.js`, copied inline where `MARK` is), and the tab pill's lavender and hover are `[Latte, Mocha]` pairs in `mh-tabs`.
+- To look at an option or the light theme without touching the main window: `new-window.sh`, then edit `~/.config/herdr-app-2/settings.json` (`"appearance": "light"`, `"layouts": { "mh": { "pets": true } }`) and `HERDR_APP_HOME=~/.config/herdr-app-2 herdr-app shot x.png`.
+- The rail's footer (44 px) shows one gauge, the 5-hour limit.
+
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
 - Add or stop with the mouse too: the pin (`watchButton()`) at the end of each board PR row and next to the PR panel's title, lit while watched.

@@ -12,8 +12,14 @@ import { docOf, updateDoc } from "./docs.js";
 const NAME = "mh-folders";
 
 // What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
+// that draws space avatars): one strong color per hue (markOf() darkens it on a light theme).
 export const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
+// The folder colours are pastels for the dark theme: on a light one, the same hue darker.
+export const markOf = (name, dark) => {
+  const c = MARK[name];
+  if (!c || dark) return c;
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, "0")).join("");
+};
 
 export const empty = () => ({ folders: {}, paths: {}, pins: {} });
 const shaped = (v) => ({ folders: v?.folders ?? {}, paths: v?.paths ?? {}, spaces: v?.spaces ?? {} });

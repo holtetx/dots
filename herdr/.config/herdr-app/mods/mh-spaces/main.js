@@ -11,7 +11,7 @@ import { githubDue, unreadDue } from "./github-poll.js";
 import { refreshGit, sameRepo } from "./git-poll.js";
 import { backfillHistory, canon, editLinks, edited, forgetHistory, split, updateHistory, updateLinks } from "./docs.js";
 import { linkInit, linkRender } from "./links.js";
-import { MARK, applyChange, empty, folderOf, foldersOf, live, matchOf, merge, nextRank, ownPaths, pathsOn, tidy, tilde, updateFolders, writeChange } from "./folders.js";
+import { markOf, applyChange, empty, folderOf, foldersOf, live, matchOf, merge, nextRank, ownPaths, pathsOn, tidy, tilde, updateFolders, writeChange } from "./folders.js";
 import { folderInit, folderRender } from "./folder-dialog.js";
 import { boardInit, boardRender } from "./board.js";
 import { previewInit, previewRender } from "./preview.js";
@@ -1045,7 +1045,7 @@ export default class Spaces extends View {
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
       const branch = checkoutBranch(members);
-      const color = f.color ? (MARK[f.color] ?? t[f.color]) : t.dim;
+      const color = f.color ? (markOf(f.color, darkOf(t)) ?? t[f.color]) : t.dim;
       const track = soften(color, t.chrome);
       for (const r of members) Object.assign(r, { folderBranch: branch, line: color, track });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
@@ -1282,7 +1282,7 @@ export default class Spaces extends View {
     const on = w.active;
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const fill = color.startsWith("#") ? color : (markOf(color, darkOf(t)) ?? t[color]);
     const label = this.label(w);
     // On the metro line the station shows the status; only working keeps its spinner there, for the motion.
     const sign = metro && w.status !== "working" ? null : mark(w.status, t, 14);

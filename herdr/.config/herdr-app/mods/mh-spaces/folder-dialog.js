@@ -3,8 +3,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, spaces, panes, exec, shared, setShared, pickFolder } from "herdr";
-import { MARK, base, expand, tilde, trim } from "./folders.js";
-import { action, bindPanelKeys, button, frame, helpKey, keyPanel, panelKeys } from "./pixel.js";
+import { MARK, markOf, base, expand, tilde, trim } from "./folders.js";
+import { action, bindPanelKeys, button, frame, helpKey, keyPanel, panelKeys, darkOf } from "./pixel.js";
 import { track } from "./stats.js";
 
 const COLORS = [null, ...Object.keys(MARK)];
@@ -151,7 +151,7 @@ export function folderRender(view) {
       .when(!r.editable, (el) => el.child(div().flex_1().min_w(0).h(30).flex().items_center().truncate().text_color(t.dim)
         .child(`${r.was.length ? `${r.was.join(", ")} · ` : ""}${(states.get(r.key) ?? "asleep").replace(/_/g, " ")}, can't change it now`)));
   };
-  const dots = h_flex().gap(6).flex_none().items_center().children(COLORS.map((c) => div().id(`folder-color-${c ?? "none"}`).size(16).rounded(6).bg(c ? MARK[c] : t.dim).cursor_pointer()
+  const dots = h_flex().gap(6).flex_none().items_center().children(COLORS.map((c) => div().id(`folder-color-${c ?? "none"}`).size(16).rounded(6).bg(c ? markOf(c, darkOf(t)) : t.dim).cursor_pointer()
     .when(view.color === c, (el) => el.border_2().border_color(t.foreground))
     .on_click((_e, cx) => { view.color = c; cx.notify(); })));
 

@@ -1,6 +1,6 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { button, chip, mark } from "./pixel.js";
+import { button, chip, darkOf, mark } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
@@ -181,7 +181,9 @@ function unreadNext() {
   else run("space.select", { id: next.space });
 }
 
-const LAVENDER = "#b4befe";
+// Catppuccin lavender: [Latte, Mocha].
+const LAVENDERS = ["#7287fd", "#b4befe"];
+const HOVERS = ["#0000000d", "#ffffff0d"];
 // The tab row's gap, counted in hidden().
 const GAP = 6;
 
@@ -337,6 +339,7 @@ export default class Tabs extends View {
 
   // The popup: the hidden tabs of one side, up/down and enter or a click.
   renderMenu(t) {
+    const lavender = LAVENDERS[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     const close = () => closeOverlay(props().overlay);
     const all = panes();
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
@@ -361,8 +364,8 @@ export default class Tabs extends View {
         // Nothing for idle or a plain terminal (status null).
         const status = mark(tab.status, t);
         return h_flex().id(`hidden-tab-${tab.id}`).h(29).px(8).gap(8).rounded(6).items_center().flex_none().border_1()
-          .border_color(i === this.menu.at ? LAVENDER + "4d" : "#00000000").when(i === this.menu.at, el => el.bg(LAVENDER + "29"))
-          .text_color(t.foreground).hover(s => s.bg("#ffffff0d")).cursor_pointer()
+          .border_color(i === this.menu.at ? lavender + "4d" : "#00000000").when(i === this.menu.at, el => el.bg(lavender + "29"))
+          .text_color(t.foreground).hover(s => s.bg(hover)).cursor_pointer()
           .on_click(() => pick(tab))
           .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
           .child(div().flex_1().min_w(0).truncate().child(name))
@@ -427,6 +430,7 @@ export default class Tabs extends View {
 
   render(cx) {
     const t = theme();
+    const lavender = LAVENDERS[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     if (this.menu) return this.renderMenu(t);
     const blocked = agents().filter((a) => a.status === "blocked").length;
     if (blocked !== this.badge) {
@@ -459,7 +463,7 @@ export default class Tabs extends View {
       const program = lead?.program;
       const name = label(c, lead, () => terminals().find((k) => k.address === lead.terminal)?.labels?.["mh.description"]?.trim());
       return h_flex().id(`tab-${c.id}`).h(26).px(10).gap(7).items_center().flex_none().rounded(10).border_1().text_size(12.5)
-        .border_color(c.active ? LAVENDER + "4d" : "#00000000").when(c.active, el => el.bg(LAVENDER + "29").font_medium())
+        .border_color(c.active ? lavender + "4d" : "#00000000").when(c.active, el => el.bg(lavender + "29").font_medium())
         // A rename or status dot on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
           this.widths.set(c.id, size.width / settings().zoom);
@@ -467,7 +471,7 @@ export default class Tabs extends View {
           this.measure(cx);
         })
         .text_color(c.active ? t.foreground : t.muted)
-        .hover(s => s.text_color(t.foreground).bg(c.active ? LAVENDER + "29" : "#ffffff0d"))
+        .hover(s => s.text_color(t.foreground).bg(c.active ? lavender + "29" : hover))
         .on_hover((on, cx) => { if (on) this.hovered = c.id; else if (this.hovered === c.id) this.hovered = null; cx.notify(); })
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
@@ -478,12 +482,12 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(12).text_color(t.muted) : image(program.icon).size(12)))
         .child(div().max_w(170).truncate().child(name))
-        .when(c.zoomed, el => el.child(h_flex().flex_none().gap(3).items_center().font_bold().text_color(LAVENDER)
+        .when(c.zoomed, el => el.child(h_flex().flex_none().gap(3).items_center().font_bold().text_color(lavender)
           .child(svg("mods/mh-pane/zoom.svg").size(11)).child(`+${c.panes - 1}`)))
         .when(Boolean(t[c.status]) && c.status !== "idle", el => el.child(div().size(7).flex_none().rounded_full().bg(t[c.status])
           .when(c.status === "working", d => d.loop("opacity", { from: 0.35, to: 1, period: 1400 }))
           .when(c.status === "blocked", d => d.loop("opacity", { from: 0.3, to: 1, period: 700 }))))
-        .when(c.active || this.hovered === c.id, el => el.child(div().id(`close-${c.id}`).text_color(LAVENDER + "b3").hover(s => s.text_color(LAVENDER)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(10))));
+        .when(c.active || this.hovered === c.id, el => el.child(div().id(`close-${c.id}`).text_color(lavender + "b3").hover(s => s.text_color(lavender)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(10))));
     };
     this.shown = shown;
     const ids = new Set(shown.map(tab => tab.id));

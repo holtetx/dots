@@ -2,9 +2,9 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { chip, mark, WORDS } from "./pixel.js";
+import { chip, mark, WORDS, darkOf } from "./pixel.js";
 import { track } from "./stats.js";
-import { panes, props, run, theme, home, layout, terminals, shared } from "herdr";
+import { panes, props, run, theme, home, layout, terminals, shared, layoutOptions } from "herdr";
 import { alias, aliasPath } from "./alias.js";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -105,6 +105,10 @@ export default class Pane extends View {
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
+      .relative()
+      // The focused pane's agent is working: a line that breathes on the header's edge (option "pulse").
+      .when(p.focused && st === "working" && layoutOptions().pulse !== false, (el) => el.child(
+        div().absolute().left(0).right(0)[bottom ? "top" : "bottom"](0).h(2).bg(t.working ?? t.accent).loop("opacity", { from: 0.15, to: 1, period: 1600 })))
       .px(10)
       .gap(8)
       .items_center()
@@ -115,7 +119,7 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(200).font_semibold().text_color(t.foreground).child(name))
-      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, background ? t.foreground : "#b4befe").max_w(360).truncate())))
+      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, background ? t.foreground : darkOf(t) ? "#b4befe" : "#7287fd").max_w(360).truncate())))
       .child(div().id(`ph-where-${pane}`).flex_1().min_w(0).truncate().text_color(t.dim).tooltip([aliasPath(folder(p.cwd), hide), alias(p.branch, hide)].filter(Boolean).join(" · "))
         .child(aliasPath(folder(p.cwd), hide)))
       .when(this.hovered, el => el

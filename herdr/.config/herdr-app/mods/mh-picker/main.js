@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { track, trackKey, trackSubmit } from "./stats.js";
-import { action, bindPanelKeys, frame, helpKey, ink, keyPanel, mark, panelKeys, statusMarks, WORDS } from "./pixel.js";
+import { action, bindPanelKeys, frame, helpKey, ink, keyPanel, mark, panelKeys, statusMarks, WORDS, darkOf } from "./pixel.js";
 import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, shared, setShared } from "herdr";
 
 // As the tab bar shows it: a name someone gave, else its agent's session title, else Herdr's tab number.
@@ -13,6 +13,12 @@ const titleOf = (ctx, mine) => (ctx.named ? ctx.name : null)
   || ctx.name;
 
 const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
+// The folder colours are pastels for the dark theme: on a light one, the same hue darker.
+const markOf = (name, dark) => {
+  const c = MARK[name];
+  if (!c || dark) return c;
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, "0")).join("");
+};
 
 // Space colors, kept by space id in shared "space.colors": a theme
 // color name ("ansi6") or a picked #rrggbb. A space seen without one gets
@@ -35,7 +41,7 @@ function spaceColors() {
 function spaceColor(t, p) {
   if (p.name === "~") return t.dim;
   const c = spaceColors()[p.id] ?? PROJECT_COLORS[0];
-  return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
+  return c.startsWith("#") ? c : (markOf(c, darkOf(t)) ?? t[c]);
 }
 const avatar = (t, w) => h_flex().size(18).rounded(5).bg(spaceColor(t, w)).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(spaceColor(t, w))).child([...w.name][0]?.toUpperCase() ?? "?");
 

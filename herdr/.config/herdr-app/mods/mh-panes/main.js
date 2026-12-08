@@ -8,10 +8,16 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, shared, props, run, hc, theme, notify, closeOverlay } from "herdr";
-import { bindPanelKeys, frame, helpKey, ink, keyPanel, panelKeys } from "./pixel.js";
+import { bindPanelKeys, frame, helpKey, ink, keyPanel, panelKeys, darkOf } from "./pixel.js";
 import { track, trackKey, trackSubmit } from "./stats.js";
 
 const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
+// The folder colours are pastels for the dark theme: on a light one, the same hue darker.
+const markOf = (name, dark) => {
+  const c = MARK[name];
+  if (!c || dark) return c;
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, "0")).join("");
+};
 
 const hex = () => Array.from({ length: 32 }, () => ((Math.random() * 16) | 0).toString(16)).join("");
 const machineOf = (id) => (id.includes("/") ? id.split("/")[0] : null);
@@ -129,7 +135,7 @@ export default class Panes extends View {
     const colors = shared("space.colors") ?? {};
     const avatar = (s) => {
       const c = colors[s.id] ?? "ansi6";
-      const fill = c.startsWith("#") ? c : (MARK[c] ?? t[c]);
+      const fill = c.startsWith("#") ? c : (markOf(c, darkOf(t)) ?? t[c]);
       return h_flex().size(16).flex_none().rounded(4).bg(fill).items_center().justify_center().text_size(9).font_bold().text_color(ink(fill)).child([...s.name][0]?.toUpperCase() ?? "?");
     };
     const row = (choice, i) =>
