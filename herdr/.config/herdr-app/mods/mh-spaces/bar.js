@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
 import { darkOf } from "./pixel.js";
-import { BLUE } from "./jira.js";
+import { BLUE, pick } from "./colors.js";
 import { alias } from "./alias.js";
 import { FINAL, badge, isPr, prsOf, spacePr } from "./github.js";
 import { track } from "./stats.js";
@@ -102,8 +102,8 @@ function unreadLink(t, f) {
   if (!unread) return null;
   return h_flex().id("bar-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
     .tooltip("Go to the one that has waited longest (⌃A N)")
-    .on_click(() => { track("mh-spaces.bar.unread", "click"); setShared("mh.clicked", Date.now()); run("mh-tabs.unread-next"); })
-    .child(div().size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0]))
+    .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next-click"); })
+    .child(div().size(6).flex_none().rounded(3).bg(pick(BLUE, darkOf(t))))
     .child(`${unread} unread`);
 }
 

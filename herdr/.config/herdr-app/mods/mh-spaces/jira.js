@@ -6,8 +6,8 @@ export const validBoard = (b) => /^\d+$/.test(b ?? "");
 export const validProject = (p) => /^[A-Z][A-Z0-9_]*$/.test(p ?? "");
 
 // Catppuccin [Latte, Mocha], for the whole mod.
-export { RED, GREEN, BLUE, YELLOW, PURPLE, GRAY } from "./colors.js";
 import { RED, GREEN, BLUE, YELLOW, PURPLE, GRAY } from "./colors.js";
+export { RED, GREEN, BLUE, YELLOW, PURPLE, GRAY };
 export const ORANGE = ["#fe640b", "#fab387"];
 // Claude's own orange: its agents in the sidebar, and the dot for your sessions on the board.
 export const CLAUDE = "#D97757";

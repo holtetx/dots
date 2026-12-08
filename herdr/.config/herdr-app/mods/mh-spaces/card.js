@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home, readTextFile, run } from "herdr";
 import { track } from "./stats.js";
+import { namedBranch } from "./subagents.js";
 import { WORDS, chip, darkOf, frame, mark } from "./pixel.js";
 import { CHECK_LOOK, FINAL, GH, badge, colorOf } from "./github.js";
 import { GREEN, RED, YELLOW } from "./jira.js";
@@ -42,16 +43,10 @@ function review(it, t) {
   return ["needs review", p(YELLOW)];
 }
 
-// A subagent's branch, once it has named it (Claude Code's own worktree-agent-… says nothing).
-const subBranch = (view, it) => {
-  const b = view.subs?.get(it.file)?.branch;
-  return b && !b.startsWith("worktree-agent-") ? alias(b, view.hide) : null;
-};
-
 // A line of the card that does something on a click.
 const press = (el, id, t, what, act) => el.id(id).px(4).mx(-4).rounded(4).cursor_pointer().hover((s) => s.bg(t.hover))
   .on_click((_e, cx) => { cx.stop_propagation(); track(`mh-spaces.card.${what}`, "click"); act(cx); });
-const browse = (url) => (cx) => cx.spawn(async () => { await exec("open", [url]).catch(() => null); });
+export const browse = (url) => (cx) => cx.spawn(async () => { await exec("open", [url]).catch(() => null); });
 
 const head = (t, text) => div().pt(4).text_size(10).font_semibold().text_color(t.dim).child(text);
 
@@ -62,7 +57,7 @@ export function spaceCard(view, r, g, t) {
   const here = view.homes[w.machine ?? ""];
   const folder = g?.top ?? r.g?.top ?? w.folder;
   const urls = view.links?.get(w.id) ?? [];
-  const running = mine.flatMap((a) => (view.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
+  const running = view.runningOf(w);
   const context = (a) => Number(view.labels.get(a.address)?.["claude.context"]);
   return frame(v_flex(), t.input, t.popover).w(340).p(10).gap(4).shadow_md().text_size(11.5).text_color(t.muted)
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(view.label(w)))
@@ -103,6 +98,6 @@ export function spaceCard(view, r, g, t) {
     .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).map((it, i) => press(h_flex().gap(6).min_w(0), `card-running-${w.id}-${i}`, t, "running", (cx) => view.follow(w, it, cx))
       .child(div().w(12).flex_none().text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
       .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(it.file)?.name ?? it.name))
-      .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(subBranch(view, it) ?? it.detail))))))
+      .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(it.file)?.branch), view.hide) ?? it.detail))))))
     .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => press(chip(`:${p}`, t.accent), `card-port-${w.id}-${p}`, t, "port", browse(`http://localhost:${p}`))))));
 }

@@ -61,7 +61,7 @@ export default class Deck extends View {
       .tooltip([title, [alias(folder?.name, x.hide), spaceName].filter(Boolean).join(" / "), "Double-click: open it in the main layout"].join("\n"))
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pick(a, e.click_count === 2); })
       .child(h_flex().gap(7).items_center()
-        // The sidebar's station: framed in the folder's color, filled with the status.
+        // A square framed in the folder's color, filled with the status.
         .child(div().size(10).flex_none().rounded(3).border_2().border_color(color).bg(busy ? t[a.status] : t.chrome)
           .when(a.status === "working", (d) => d.loop("opacity", { from: 0.5, to: 1, period: 1400 }))
           .when(a.status === "blocked", (d) => d.loop("opacity", { from: 0.3, to: 1, period: 700 })))

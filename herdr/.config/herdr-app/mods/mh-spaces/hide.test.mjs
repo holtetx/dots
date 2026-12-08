@@ -3,15 +3,18 @@
 // with a trailing "// shown: <reason>". A new place that forgets fails here, not on a screen share.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const mods = new URL("..", import.meta.url).pathname;
-// The chrome that is on screen during a share. Dialogs (board, tasks, cmd-k, links) are not hidden: see AGENTS.local.md.
-const FILES = ["mh-spaces/main.js", "mh-spaces/bar.js", "mh-spaces/card.js", "mh-spaces/inbox.js", "mh-spaces/pr.js", "mh-deck/main.js", "mh-pane/main.js", "mh-toast/main.js", "mh-quick/main.js"];
+// Every mh-* mod file is checked unless it is named here: a new file is covered without anyone remembering to list it.
+// Not hidden (see AGENTS.local.md): the dialogs, which are not open during a share, and files that draw no chrome.
+const NOT_HIDDEN = /^(mh-spaces\/(board|board-data|preview|links|link-data|status|workflows|folder-dialog|watch|create|jira|github)\.js|mh-(sessions|picker|panes|worktree|menu|new-menu|open|help|copy|lunch|footer|tabs)\/.*)$/;
+const FILES = readdirSync(mods).filter((m) => m.startsWith("mh-")).flatMap((m) => readdirSync(mods + m).filter((f) => f.endsWith(".js") && !f.endsWith(".d.ts")).map((f) => `${m}/${f}`))
+  .filter((f) => !NOT_HIDDEN.test(f));
 // Something drawn: text handed to an element or a tooltip.
 const DRAWS = /\.(child|children|tooltip)\(/;
 // A name: a branch, a base branch, a folder, a path, or a space's or folder's name. `.top(` and friends are layout calls.
-const NAME = /\.(branch|base|folder|cwd|repo)\b(?!\()|\b[wfs]\.name\b|\.top\b(?!\()/;
+const NAME = /\.(branch|base|folder|cwd|repo)\b(?!\()|\b(w|f|s|space|folder|repo)\.name\b|\.top\b(?!\()/;
 // Hidden, excused, or drawn only while names are not hidden.
 const SAFE = /alias(Path)?\(|\/\/ shown: |!(this\.|view\.)?hide\b/;
 // Strings, comments and "is there one?" tests are not drawn.
@@ -33,6 +36,10 @@ test("leaks: a drawn name without alias() is found, a hidden or excused one is n
   assert.equal(leaks("const b = g.branch;").length, 0);
   assert.equal(leaks("el.when(Boolean(g?.branch), (el) => el.child(icon))").length, 0);
   assert.equal(leaks("el.when(!this.hide, (el) => el.tooltip(b.branch))").length, 0);
+});
+
+test("the chrome is covered", () => {
+  for (const f of ["mh-spaces/main.js", "mh-spaces/bar.js", "mh-spaces/card.js", "mh-spaces/inbox.js", "mh-deck/main.js", "mh-pane/main.js", "mh-toast/main.js", "mh-quick/main.js"]) assert.ok(FILES.includes(f), f);
 });
 
 for (const file of FILES) test(`no unhidden name is drawn in ${file}`, () => {

@@ -16,3 +16,6 @@ export function metaOf(text) {
     return { name: null, worktree: null };
   }
 }
+
+// A subagent's branch once it has named it: Claude Code's own name for a worktree it made says nothing.
+export const namedBranch = (branch) => (branch && !branch.startsWith("worktree-agent-") ? branch : null);

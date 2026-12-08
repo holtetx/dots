@@ -37,11 +37,10 @@ SubagentStart)
   for p in $(ls -tr "$run/pending"); do
     case "$p" in "$type"--*) mv "$run/pending/$p" "$run/claim-$id" 2>/dev/null && name=$(cat "$run/claim-$id") && rm -f "$run/claim-$id" && break ;; esac
   done
-  # Claude Code's own record of this agent is right where the claim can be another agent's (starts that run
-  # together each take the oldest description). It is written about when the agent starts: wait briefly for it.
-  meta="${transcript%.jsonl}/subagents/agent-$id.meta.json"
-  for _ in 1 2 3 4 5; do [ -f "$meta" ] && break; sleep 0.1; done
-  own=$(jq -r '.description // "" | gsub("\n"; " ")' "$meta" 2>/dev/null)
+  # Claude Code's own record of this agent names it rightly where the claim can be another agent's (starts
+  # that run together each take the oldest description). Read it if it is there; never wait for it: this
+  # hook is on the agent's start path, and the sidebar reads the same file itself a moment later.
+  own=$(jq -r '.description // "" | gsub("\n"; " ")' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null)
   [ -n "$own" ] && name=$own
   jq -nc --arg n "${name:-$type}" --arg t "$type" --arg f "${transcript%.jsonl}/subagents/agent-$id.jsonl" '{kind: "agent", name: $n, detail: $t, file: $f}' >"$run/agent-$id"
   relabel

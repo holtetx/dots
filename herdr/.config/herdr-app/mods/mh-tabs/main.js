@@ -234,9 +234,9 @@ export default class Tabs extends View {
     // Keys (keys.json "mh-tabs.<command>"); copy-mode and fingers act on the focused terminal through mh-copy.
     cx.spawn(async (cx) => {
       for (;;) {
-        const command = await nextCommand();
-        // A click that runs one of these commands logged itself and left a mark: it is not a key press.
-        const key = Date.now() - (shared("mh.clicked") ?? 0) > 1000;
+        // "<command>-click": a click somewhere ran it and logged itself there. Bare, it came from a key.
+        const [, command, clicked] = (await nextCommand()).match(/^(.*?)(-click)?$/);
+        const key = !clicked;
         if (command === "quick") {
           if (key) track("mh-tabs.quick", "key");
           await quick(cx).catch((e) => notify({ title: "Couldn't open the quick terminal", body: String(e?.message ?? e), level: "error" }));

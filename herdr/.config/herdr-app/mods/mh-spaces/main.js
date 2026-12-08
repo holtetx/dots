@@ -11,7 +11,7 @@ import { githubDue, unreadDue } from "./github-poll.js";
 import { refreshGit, sameRepo } from "./git-poll.js";
 import { backfillHistory, canon, editLinks, edited, forgetHistory, split, updateHistory, updateLinks } from "./docs.js";
 import { linkInit, linkRender } from "./links.js";
-import { markOf, applyChange, empty, folderOf, foldersOf, live, matchOf, merge, nextRank, ownPaths, pathsOn, tidy, tilde, updateFolders, writeChange } from "./folders.js";
+import { applyChange, empty, folderOf, foldersOf, live, matchOf, merge, nextRank, ownPaths, pathsOn, tidy, tilde, updateFolders, writeChange } from "./folders.js";
 import { folderInit, folderRender } from "./folder-dialog.js";
 import { boardInit, boardRender } from "./board.js";
 import { previewInit, previewRender } from "./preview.js";
@@ -22,12 +22,12 @@ import { barInit, barRender } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
-import { metaOf, metaPath } from "./subagents.js";
+import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { fillOf } from "./colors.js";
 import { BLUE, CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
-import { loadPrompts, spaceCard } from "./card.js";
+import { browse, loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 import { alias, aliasPath } from "./alias.js";
@@ -212,6 +212,8 @@ export default class Spaces extends View {
     this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
+    this.card = null; // the space whose hover card shows
+    this.cardOver = new Set(); // what the pointer is over: "row:<space>", "card:<space>"
     this.subs = new Map(); // a running subagent's transcript -> { name, worktree, branch } (this computer)
     cx.timer.every(4000, (cx) => window()?.visible !== false && this.refreshSubs(cx));
     this.refreshMachines(cx);
@@ -886,7 +888,7 @@ export default class Spaces extends View {
 
   // Port chips: what listens under each local terminal (ports.js), by space.
   // Subagents: their own description (the hook's can be another agent's) and their worktree's branch.
-  // The meta file is read once; the branch again each time, since an agent names it after it starts.
+  // The meta file is read once; the branch until the agent has named it (it starts on Claude Code's own name).
   refreshSubs(cx) {
     const files = new Set([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
       .flatMap(([, list]) => list.filter((it) => it.kind === "agent" && metaPath(it.file)).map((it) => it.file)));
@@ -904,7 +906,8 @@ export default class Spaces extends View {
             this.subs.set(file, sub = { ...metaOf(text), branch: null });
             changed = true;
           }
-          if (!sub.worktree) return;
+          // The agent names its branch once: a process every pass only until then.
+          if (!sub.worktree || namedBranch(sub.branch)) return;
           const r = await exec("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: sub.worktree, timeout: 3000 }).catch(() => null);
           const branch = r?.stdout?.trim() || null;
           if (branch !== sub.branch) { sub.branch = branch; changed = true; }
@@ -1059,39 +1062,40 @@ export default class Spaces extends View {
     const hidden = new Set();
     const indent = pref("icon") !== "hidden" ? 27 : 0;
     const draw = (r) => {
-      Object.assign(r, { metro: this.filed || r.ssh, indent });
       return collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.runningRows(r, t)];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
     // Idle sessions fold into one "N idle" line under the ones that are doing something: only where there
     // are both (a folder of only idle sessions stays a plain list), and never the shown or an unread space.
-    const unread = new Set((shared("mh.unread") ?? []).map((e) => e.space));
+    // busy: an agent of its is doing something. calm: idle, read and not shown; such a row folds, and is drawn dimmer (row()).
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
-    const calm = (r) => !r.w.active && !unread.has(r.w.id) && !busy(r);
+    const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const idleOpen = new Set(shared("spaces.idle-open") ?? []);
     const rows = (members, shut, key) => {
       const idle = shut || collapsed ? [] : members.filter(calm);
+      const folds = new Set(idle);
       const fold = idle.length >= 2 && idle.length < members.length;
       const open = fold && idleOpen.has(key);
-      const sequence = fold ? [...members.filter((r) => !idle.includes(r)), ...idle] : members;
+      const sequence = fold ? [...members.filter((r) => !folds.has(r)), ...idle] : members;
       let drawn = 0;
       for (const r of sequence) {
+        Object.assign(r, { nested: this.filed || Boolean(r.ssh), indent, calm: calm(r) });
         listed.push(r.w.id);
         if (fold && r === idle[0]) {
           drawn = 0; // the idle line is the break before its group
-          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, { metro: this.filed || r.ssh, indent }, t, () => {
+          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, r, t, () => {
             track("mh-spaces.sidebar.idle-fold", "click");
             setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
           }, true));
         }
-        if ((shut && !r.w.active) || (fold && !open && idle.includes(r))) {
+        if ((shut && !r.w.active) || (fold && !open && folds.has(r))) {
           hidden.add(r.w.id);
           continue;
         }
         r.n = order.push(r.w.id);
         // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
-        if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml((this.filed || r.ssh ? NEST : 8)).mr(8).my(3).bg(t.border).opacity(0.5));
+        if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml(r.nested ? NEST : 8).mr(8).my(3).bg(t.border).opacity(0.5));
         if (r.w.active) this.activeAt = out.length;
         out.push(...draw(r));
       }
@@ -1099,7 +1103,7 @@ export default class Spaces extends View {
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
       const branch = checkoutBranch(members);
-      const color = f.color ? (markOf(f.color, darkOf(t)) ?? t[f.color]) : t.dim;
+      const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       // The checkout's branch belongs to the sessions that are using it: on their rows while any is busy,
       // under the folder's name only when none is.
       const tied = members.some(busy);
@@ -1335,7 +1339,7 @@ export default class Spaces extends View {
   }
 
   row(r, t) {
-    const { w, metro, indent } = r;
+    const { w, nested, indent } = r;
     const g = this.rowGit(r);
     const on = w.active;
     const colors = shared("space.colors") ?? {};
@@ -1344,8 +1348,6 @@ export default class Spaces extends View {
     const label = this.label(w);
     const sign = mark(w.status, t, 14);
     const mine = this.agentsOf.get(w.id) ?? [];
-    // Without the track, rows are told apart by weight: a session that is idle, read and not shown is dimmer.
-    const quiet = !on && !this.unreadIds.has(w.id) && mine.every((a) => a.status === "idle");
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
     const counts = mine.filter((a) => a.status !== "idle").length > 1 ? crew : [];
@@ -1370,11 +1372,11 @@ export default class Spaces extends View {
       .id(`space-${w.id}`)
       .on_hover((over, cx) => { if (over) loadPrompts(this, w, cx); this.cardHover(w.id, over, cx); })
       // Under a header, the title lines up with the folder's name (8 + 12 icon + 7 gap).
-      .pl(metro ? NEST : 8)
+      .pl(nested ? NEST : 8)
       .pr(8)
       .h(height)
       .flex_none()
-      // Two highlights (shown, hover) would merge into one block; the track overlaps the gap.
+      // Two highlights (shown, hover) would merge into one block.
       .mb(2)
       .pt(6)
       .gap(4)
@@ -1427,7 +1429,7 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(quiet ? t.muted : t.foreground).child(label))
+          .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
@@ -1454,7 +1456,7 @@ export default class Spaces extends View {
         chip(`:${port}`, t.accent).id(`space-port-${w.id}-${port}`).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip(`Open http://localhost:${port}`)
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.port", "click"); cx.spawn(async () => { await exec("open", [`http://localhost:${port}`]).catch(() => null); }); })))
+          .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.port", "click"); browse(`http://localhost:${port}`)(cx); })))
         .when(r.ports.length > 5, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${r.ports.length - 5}`)))))
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
@@ -1466,7 +1468,7 @@ export default class Spaces extends View {
   // Off every row and the card: closed after 250 ms, the time to cross from one to the other.
   // What the pointer is over is kept as a set: going from one row to the next, "entered" and "left" come in either order.
   cardHover(id, over, cx, part = "row") {
-    const on = this.cardOver ??= new Set(), key = `${part}:${id}`;
+    const on = this.cardOver, key = `${part}:${id}`;
     const show = (to) => { if (this.card !== to) { this.card = to; cx.notify(); } };
     if (!over) {
       on.delete(key);
@@ -1483,30 +1485,35 @@ export default class Spaces extends View {
   // The folder checkout's branch on a faint tint of the folder's color, between its name and its spaces.
   branchLine(id, branch, color, t) {
     branch = alias(branch, this.hide);
-    return h_flex().id(`folder-branch-${id}`).relative().h(24).flex_none().pl(NEST).pr(8).items_center().tooltip(branch)
+    return h_flex().id(`folder-branch-${id}`).h(24).flex_none().pl(NEST).pr(8).items_center().tooltip(branch)
       .child(h_flex().min_w(0).h(18).px(6).gap(4).items_center().rounded(6).bg(color.slice(0, 7) + "14").text_size(10.5).text_color(t.muted)
         .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none().text_color(color))
         .child(div().min_w(0).truncate().child(branch)));
   }
 
-  // A small line that folds what is under it: "+3 more" under a session's own lines, and (station) "6 idle"
-  // for a folder's idle sessions. That one is a line of its own, level with the session titles
-  // and set apart, so it does not read as part of the session above it.
-  foldLine(id, text, open, { metro, indent }, t, toggle, station = false) {
-    return h_flex().id(`fold-${id}`).relative().h(station ? 26 : 22).flex_none().pl((metro ? NEST : 8) + (station ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
-      .when(station, (el) => el.mt(6).text_size(12).text_color(t.muted))
-      .when(!station, (el) => el.text_size(11).text_color(t.dim))
+  // A small line that folds what is under it: "+3 more" under a session's own lines, and (apart) "6 idle sessions"
+  // for a folder's idle sessions: level with the session titles and set apart, so it does not read as part
+  // of the session above it.
+  foldLine(id, text, open, { nested, indent }, t, toggle, apart = false) {
+    return h_flex().id(`fold-${id}`).h(apart ? 26 : 22).flex_none().pl((nested ? NEST : 8) + (apart ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+      .when(apart, (el) => el.mt(6).text_size(12).text_color(t.muted))
+      .when(!apart, (el) => el.text_size(11).text_color(t.dim))
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(toggle)
       .child(text)
       .child(chevron(!open, null, t));
   }
 
+  // What the space's agents have running: subagents and background shells, each with its agent (owner).
+  runningOf(w) {
+    return (this.agentsOf.get(w.id) ?? []).flatMap((a) => (this.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
+  }
+
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
   // Three at most, then "+N more": a busy session must not push the list off the screen.
   runningRows(r, t) {
-    const { w, metro, indent } = r;
-    const items = (this.agentsOf.get(w.id) ?? []).flatMap((a) => (this.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
+    const { w, nested, indent } = r;
+    const items = this.runningOf(w);
     const more = items.length > 4;
     const open = more && this.runOpen?.has(w.id);
     const line = !more ? [] : [this.foldLine(`running-${w.id}`, open ? "fewer" : `+${items.length - 3} more`, open, r, t, (_e, cx) => {
@@ -1517,13 +1524,11 @@ export default class Spaces extends View {
     })];
     return [...(more && !open ? items.slice(0, 3) : items).map((it, i) => {
       const sub = this.subs.get(it.file);
-      // Claude Code's own name for a worktree it made says nothing: shown once the agent has named its branch.
-      const branch = sub?.branch && !sub.branch.startsWith("worktree-agent-") ? alias(sub.branch, this.hide) : null;
+      const branch = alias(namedBranch(sub?.branch), this.hide);
       return h_flex()
       .id(`space-running-${w.id}-${i}`)
-      .relative()
       // The title's left edge: the row's padding, plus the icon and its gap when shown.
-      .pl((metro ? NEST : 8) + indent)
+      .pl((nested ? NEST : 8) + indent)
       .pr(8)
       .h(22)
       .flex_none()

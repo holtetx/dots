@@ -63,8 +63,8 @@ export default class NewMenu extends View {
         run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
       })
       .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
-      .child(this.row("reopen", svg("mods/workspace-chrome/clock.svg").size(14).text_color(t.dim), "Reopen closed tab", () => { setShared("mh.clicked", Date.now()); run("mh-tabs.reopen"); }, shortcut("mh-tabs.reopen"), (shared("closed.tabs") ?? []).length > 0))
-      .child(this.row("quick", svg("icons/shell.svg").size(14).text_color(t.dim), "Quick terminal", () => { setShared("mh.clicked", Date.now()); run("mh-tabs.quick"); }, shortcut("mh-tabs.quick")))
+      .child(this.row("reopen", svg("mods/workspace-chrome/clock.svg").size(14).text_color(t.dim), "Reopen closed tab", () => run("mh-tabs.reopen-click"), shortcut("mh-tabs.reopen"), (shared("closed.tabs") ?? []).length > 0))
+      .child(this.row("quick", svg("icons/shell.svg").size(14).text_color(t.dim), "Quick terminal", () => run("mh-tabs.quick-click"), shortcut("mh-tabs.quick")))
       .child(div().px(9).pt(8).pb(4).text_size(11).font_semibold().text_color(t.dim).child("START AN AGENT"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,
