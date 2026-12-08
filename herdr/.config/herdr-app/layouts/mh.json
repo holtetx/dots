@@ -265,7 +265,7 @@
     "pets": {
       "kind": "switch",
       "label": "Pets",
-      "description": "A strip of pixel creatures at the foot of the sidebar, one per agent.",
+      "description": "A strip of small animals at the foot of the sidebar, one per agent: asleep when idle, on a cushion in its status colour.",
       "default": false,
       "set": {
         "on": {

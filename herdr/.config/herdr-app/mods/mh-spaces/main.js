@@ -1465,7 +1465,8 @@ export default class Spaces extends View {
   }
 
   compact({ w, n }, t) {
-    const sign = mark(w.status, t, 11);
+    // A small badge in the corner: beside the number it was cut off by the cell's edge.
+    const sign = mark(w.status, t, 8);
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .tooltip(w.machine ? `${alias(w.name, this.hide)} · ${w.machine}` : alias(w.name, this.hide))
@@ -1479,7 +1480,7 @@ export default class Spaces extends View {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => { track("mh-spaces.sidebar.rail-row", "click"); run("space.select", { id: w.id }); })
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(n)))
-      .when(Boolean(sign), (el) => el.child(div().absolute().right(5).child(sign))));
+      .when(Boolean(sign), (el) => el.child(div().absolute().top(2).right(2).child(sign))));
   }
 
   render() {
