@@ -2,8 +2,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
-import { WORDS, darkOf } from "./pixel.js";
+import { exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
+import { darkOf } from "./pixel.js";
 import { BLUE } from "./jira.js";
 import { alias } from "./alias.js";
 import { FINAL, badge, isPr, prsOf, spacePr } from "./github.js";
@@ -96,29 +96,15 @@ function tick(view, cx) {
   });
 }
 
+// The right end of the bar: unread spaces, when there are any.
 function team(t) {
-  const all = agents();
-  if (!all.length) return null;
-  const next = (status) => {
-    const list = agents().filter((a) => a.status === status);
-    if (!list.length) return;
-    const at = list.findIndex((a) => a.address === focused()?.terminal);
-    run("agent.focus", { terminal: list[(at + 1) % list.length].address });
-  };
   const unread = (shared("mh.unread") ?? []).filter((e) => e.space !== focused()?.space).length;
-  return h_flex().flex_none().gap(14).items_center()
-    .when(unread > 0, (el) => el.child(h_flex().id("team-unread").gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-      .tooltip("Go to the one that has waited longest (⌃A N)")
-      .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next"); })
-      .child(div().size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0]))
-      .child(`${unread} unread`)))
-    .child(div().text_color(t.dim).child(`${all.length} on the team`))
-    .children(Object.entries(WORDS).map(([status, word]) => [status, word, all.filter((a) => a.status === status).length]).filter(([, , n]) => n).map(([status, word, n]) =>
-      h_flex().id(`team-${status}`).gap(5).items_center().cursor_pointer().text_color(status === "idle" ? t.dim : t.muted).hover((s) => s.text_color(t.foreground))
-        .tooltip("Go to the next one")
-        .on_click(() => { track(`mh-spaces.bar.team-${status}`, "click"); next(status); })
-        .child(div().size(6).flex_none().rounded(3).bg(t[status]))
-        .child(`${n} ${word}`)));
+  if (!unread) return null;
+  return h_flex().id("team-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+    .tooltip("Go to the one that has waited longest (⌃A N)")
+    .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next"); })
+    .child(div().size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0]))
+    .child(`${unread} unread`);
 }
 
 // For mh-tabs' PR button: the panel's answer when newer than the sidebar's poll. Badges show no CI after a merge either.
