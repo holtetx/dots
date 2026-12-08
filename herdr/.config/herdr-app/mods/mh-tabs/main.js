@@ -101,6 +101,8 @@ let held = { order: [], last: null };
 function navigate(command) {
   const by = command.endsWith("-next") ? 1 : -1;
   const spaceStep = command.startsWith("space-");
+  // The sidebar's agents list sets the app's agent order (syncOrder in mh-spaces/inbox.js): follow it.
+  if (!spaceStep && shared("sidebar.mode") === "agents" && shared("layout") === "mh") { run(by > 0 ? "agent.next" : "agent.prev"); return; }
   const current = spaceStep ? (focused()?.space ?? spaces().find((s) => s.active)?.id) : focused()?.terminal;
   if (current !== held.last) held.order = spaceOrder();
   const ids = new Set(spaces().map((s) => s.id));
@@ -115,8 +117,14 @@ function navigate(command) {
   }
 }
 
-// Back and forward (nav.js): the spaces and tabs shown, kept in memory.
-const nav = empty();
+// Back and forward (nav.js): the spaces and tabs shown. Kept across a layout switch, which starts mods fresh.
+const nav = { ...empty(), ...JSON.parse(localStorage.getItem("nav") ?? "null"), pending: null };
+let navText = "";
+function keepNav() {
+  const text = JSON.stringify({ list: nav.list, at: nav.at });
+  if (text !== navText) localStorage.setItem("nav", text);
+  navText = text;
+}
 const alive = (e) => spaces().some((s) => s.id === e.space && s.tabs.some((tab) => tab.id === e.tab));
 function travel(by) {
   const to = go(nav, by, alive);
@@ -169,8 +177,11 @@ function runNow(via) {
   const { list, at } = runs();
   const c = list[at];
   if (!c) { notify({ title: "No run command for this folder", body: "Add one under mh-run in mh-state.json", level: "info", timeout: 4000 }); return; }
+  // An implicit split fails while a layout block or a window has the keyboard.
+  const pane = focused()?.pane;
+  if (!pane) { notify({ title: "Click a pane first", body: "The run command starts in a split below the focused pane", level: "info", timeout: 4000 }); return; }
   track("mh-tabs.run", via);
-  run("pane.split", { direction: "down", argv: c.argv });
+  run("pane.split", { direction: "down", pane, argv: c.argv });
 }
 
 function unreadNext() {
@@ -445,6 +456,7 @@ export default class Tabs extends View {
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     if (space && selected) visit(nav, { space: space.id, tab: selected });
+    keepNav();
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
@@ -556,7 +568,7 @@ export default class Tabs extends View {
       .when(Boolean(shared("mh.hide")), el => el.child(chip("NAMES HIDDEN", t.ansi3).id("hide-off").cursor_pointer()
         .tooltip("Folder, repo and branch names are faked for screen sharing. Terminal text is not hidden. Click to show names again (⌃A H).")
         .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.hide", "click"); setShared("mh.hide", false); })))
-      .when(todo.list.length > 0, el => el.child(button(h_flex(), t, false).id("run").h(24).flex_none().items_center().text_size(10.5).font_bold().text_color(t.muted)
+      .when(todo.list.length > 0 && !deck, el => el.child(button(h_flex(), t, false).id("run").h(24).flex_none().items_center().text_size(10.5).font_bold().text_color(t.muted)
         .child(h_flex().id("run-go").h_full().pl(9).pr(todo.list.length > 1 ? 5 : 9).gap(5).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
           .tooltip(`Run ${todo.list[todo.at].argv.join(" ")} in a split below (⌃A R)`)
           .on_mouse_down("left", stop).on_click(() => runNow("click"))

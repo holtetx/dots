@@ -118,6 +118,8 @@ export default class Footer extends View {
             .gap(6)
             .items_center()
             .tooltip(stale ? `${long}: reset since Claude last reported` : `${long}: ${pct}% used${w.resets_at ? `, resets in ${until(w.resets_at)}` : ""}${heading}`)
+            // The rail has no room for the settings button: the gauge opens Settings there.
+            .when(collapsed, (el) => el.cursor_pointer().on_click(() => { track("mh-footer.settings", "click"); run("app.settings"); }))
             .child(gauge(pct / 100, fill, t.raised, p?.elapsed, p?.heading > 100 ? t.blocked : t.foreground))
             .when(!collapsed, (el) => el.child(div().text_color(pct >= 75 ? fill : t.muted).child(`${short.toUpperCase()} ${pct}%`)));
         }),

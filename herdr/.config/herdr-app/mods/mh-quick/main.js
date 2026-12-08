@@ -6,6 +6,7 @@ import { h_flex } from "gpui-base";
 import { checking, closeOverlay, home, props, run, setShared, shared, terminals, theme } from "herdr";
 import { button } from "./pixel.js";
 import { track } from "./stats.js";
+import { aliasPath } from "./alias.js";
 
 export default class Quick extends View {
   init() {
@@ -31,7 +32,7 @@ export default class Quick extends View {
     return h_flex().size_full().px(10).gap(8).items_center().bg(t.chrome).border_b(1).border_color(t.border).text_size(11)
       .child(svg("icons/shell.svg").size(12).flex_none().text_color(t.dim))
       .child(div().flex_none().font_semibold().text_color(t.dim).child("QUICK TERMINAL"))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(folder))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(aliasPath(folder, Boolean(shared("mh.hide")))))
       .child(act("hide", "HIDE", "Hide it; the shell keeps running (⌃`)", () => closeOverlay(p.overlay)))
       .child(act("end", "END", "End the shell", () => { if (p.terminal) run("terminal.kill", { terminal: p.terminal }); closeOverlay(p.overlay); }));
   }

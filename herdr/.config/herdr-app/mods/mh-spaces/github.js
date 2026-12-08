@@ -97,6 +97,8 @@ export function unknown(url, at) {
 }
 
 function tipOf(it, s, unread) {
+  // Screen-share mode: no repo name and no title.
+  if (shared("mh.hide")) return [`#${it.number ?? "?"}`, s?.label, ciOf(it)?.label].filter(Boolean).join(" · ");
   return [it.key ?? `${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it, unread) && "New activity", it.title].filter(Boolean).join(" · ");
 }
 

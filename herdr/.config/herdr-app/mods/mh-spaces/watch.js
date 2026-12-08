@@ -191,7 +191,8 @@ function row(view, r, t, dark) {
 }
 
 export function watchSection(view, t, collapsed) {
-  if (collapsed) return null;
+  // Watched PRs are all titles and repo names: not drawn in screen-share mode.
+  if (collapsed || shared("mh.hide")) return null;
   const dark = darkOf(t);
   const now = Date.now();
   const all = Object.keys(view.watch.prs).map((u) => rowOf(view, u));

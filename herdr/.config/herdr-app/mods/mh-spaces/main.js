@@ -28,7 +28,7 @@ import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
 import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
-import { alias } from "./alias.js";
+import { alias, aliasPath } from "./alias.js";
 import { agentRows, agentsMode, inboxSection, modeSwitch, syncOrder } from "./inbox.js";
 
 
@@ -646,7 +646,7 @@ export default class Spaces extends View {
     const keys = ["", ...this.machines.filter((m) => m.state === "connected").map((m) => m.name)];
     for (const key of keys) {
       const path = pathsOn(this.folderState, f.id, key, this.homes)?.paths[0];
-      if (path) return { args: { folder: path, machine: key, argv: ["claude"] }, tip: `New session in ${tilde(path, this.homes[key])}${key ? ` on ${key}` : ""}` };
+      if (path) return { args: { folder: path, machine: key, argv: ["claude"] }, tip: `New session in ${aliasPath(tilde(path, this.homes[key]), Boolean(shared("mh.hide")))}${key ? ` on ${key}` : ""}` };
     }
     return null;
   }

@@ -73,14 +73,14 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 ## Deck (`cmd-shift-l`, DECK in the tab bar)
 
 - A second layout, `layouts/mh-deck.json` ("Deck"): every agent as a card in four columns (NEEDS YOU, WORKING, DONE, IDLE), and under them the picked agent's terminal at full size (an agent block). `mh-tabs.layout` switches between `mh` and `mh-deck` only; Herdr's `layout.switch` would walk its own layouts too.
-- `mods/mh-deck`: a click on a card runs `agent.focus` (the space and tab follow, so the tab bar and git bar do too); a double-click also goes back to `mh`. Blocked and done cards are oldest first, working and idle newest first (`deck.js`, test: `node mods/mh-deck/deck.test.mjs`). It calls `setAgentOrder()`, so Herdr's `agent.next` / `agent.prev` walk the cards; `cmd-[` / `cmd-]` (`mh-tabs`) keep the sidebar's order.
+- `mods/mh-deck`: a click on a card runs `agent.focus` (the space and tab follow, so the tab bar and git bar do too); a double-click also goes back to `mh`. Blocked and done cards are oldest first, working and idle newest first (`deck.js`, test: `node mods/mh-deck/deck.test.mjs`). The sidebar's rail sets that order (`syncOrder()` in `mh-spaces/inbox.js`), so Herdr's `agent.next` / `agent.prev` walk the cards; `cmd-[` / `cmd-]` (`mh-tabs`) keep the sidebar's order in the deck.
 - A card: a station in the folder's color (the space's, outside a folder) filled with the status (blocked pulses), the session title, age since the last state change, the space, the branch, and the agent's first open PR with its CI mark.
 - The layout keeps the `mh-spaces` sidebar as a rail (44 px) with the footer: another layout starts its mods fresh, and the sidebar copy is what publishes titles' git, PRs and folders (`shared("git.places")`, `shared("github")`, `shared("space-folders")`); the footer syncs `mh-state.json`. Do not remove them from it.
 - No side panel there: the tab bar hides FILES, CHANGES and PR. Pane commands (split, zoom) fail while the agent block has the keyboard; `cmd-w` then closes the tab.
 
 ## Back and forward (`‹ ›` in the tab bar, `cmd-ctrl-,` / `cmd-ctrl-.`)
 
-- `mh-tabs` keeps the last 50 spaces and tabs shown, in memory (`mods/mh-tabs/nav.js`, test: `node --test mods/mh-tabs/nav.test.mjs`). Back shows the one before, forward undoes it; a new place drops what was forward. Entries whose space or tab is gone are skipped. A move is two commands (space, then tab), so what shows in between is not recorded (`pending`).
+- `mh-tabs` keeps the last 50 spaces and tabs shown, in `localStorage` so a layout switch does not lose them (`mods/mh-tabs/nav.js`, test: `node --test mods/mh-tabs/nav.test.mjs`). Back shows the one before, forward undoes it; a new place drops what was forward. Entries whose space or tab is gone are skipped. A move is two commands (space, then tab), so what shows in between is not recorded (`pending`).
 - The mouse's side buttons do the same, but only over the tab bar and the sidebar (the sidebar sends `mh-tabs.back-mouse`). A mod sees presses on its own elements only: over a terminal the side buttons go to the program in it. Herdr has no way around that.
 
 ## Unread (blue dot on a row, `N unread` in the git bar, `ctrl-a n`)
@@ -114,7 +114,8 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 ## Hide names (`ctrl-a h`, palette: Hide names)
 
 - For screen sharing. `shared("mh.hide")` on: folder, repo, space and branch names are drawn as fake ones ("quiet-heron") in the sidebar, hover card, git bar, pane header, toasts and deck; PR titles, PR badges on the git bar and deck, and the hover card's links and latest prompt are left out. A yellow `NAMES HIDDEN` chip shows in the tab bar while it is on; a click turns it off.
-- `alias(name, on)` and `aliasPath(path, on)` in `alias.js`, copied unchanged into each mod that draws names (mh-spaces, mh-tabs, mh-pane, mh-toast, mh-deck) like `pixel.js`. The same name always gets the same fake one. Test: `node --test mods/mh-spaces/alias.test.mjs`.
+- `alias(name, on)` and `aliasPath(path, on)` in `alias.js`, copied unchanged into each mod that draws names (mh-spaces, mh-pane, mh-toast, mh-deck, mh-quick) like `pixel.js`. The same name always gets the same fake one. Test: `node --test mods/mh-spaces/alias.test.mjs`.
+- Also while it is on: the WATCHING section is not drawn, PR badge tooltips say only the number and state, and the PR panel fakes the branch and base (its PR title stays).
 - Not hidden: terminal text, session titles (`mh.description`), recap lines, tab names, and the dialogs (board, tasks, `cmd-k`, link dialog). A new place that draws a folder, repo or branch name must call `alias()`.
 
 ## Run button (`▶ DEV ▾` in the tab bar, `ctrl-a r`)
@@ -129,7 +130,7 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
   - `pets` (switch, off): shows the `pets` block, a 56 px strip at the foot of the sidebar with one creature per agent in its status colour (`mods/mh-pets`; the sprite is our own). A working one bobs, a blocked one blinks `!`; a click shows the agent. `.loop` animates only opacity, width, height, left and top.
 - Both layouts have `"theme": { "light": "pixel-hq-light", "dark": "pixel-hq" }` and follow the system's appearance (or `appearance` in `settings.json`). `themes/pixel-hq-light.json` is Catppuccin Latte. A hard-coded colour needs a light and a dark value: `markOf(name, dark)` darkens the folder pastels on a light theme (in `folders.js`, copied inline where `MARK` is), and the tab pill's lavender and hover are `[Latte, Mocha]` pairs in `mh-tabs`.
 - To look at an option or the light theme without touching the main window: `new-window.sh`, then edit `~/.config/herdr-app-2/settings.json` (`"appearance": "light"`, `"layouts": { "mh": { "pets": true } }`) and `HERDR_APP_HOME=~/.config/herdr-app-2 herdr-app shot x.png`.
-- The rail's footer (44 px) shows one gauge, the 5-hour limit.
+- The rail's footer (44 px) shows one gauge, the 5-hour limit; a click on it opens Settings.
 - `layouts/mh-glass.json` ("Glass" in Settings > Look) is a first cut, not polished: `mh.json` with `window_blur`, transparent `canvas`, translucent `chrome` and `background`, `terminal_opacity` 0.72, square panes and blocks, and a 10 px gap. Dark only (its colours are hex with alpha). `herdr-app shot` does not show the desktop behind the window, so judge it on the screen. It is a copy: a change to `mh.json`'s tree must be made here too.
 
 ## Inbox and agents list (sidebar)
@@ -137,7 +138,7 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 The owner asked for these back on 2026-12-08; the session archive stays out.
 
 - NEEDS YOU: pinned above the folder list, outside its scroll, a card per agent that waits on you: blocked ones, and the agent of each unread space (`needsYou()` in `mods/mh-spaces/unread.js`, tested). Not the agent in the focused pane. A card has the title, the recap line (else the space) and the age; a click goes to the agent. Not drawn when empty, in the rail, or in the agents list.
-- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). The sidebar copy alone calls `setAgentOrder()` (`syncOrder()` in `inbox.js`): that order while the agents list or the deck layout shows, so `cmd-]` and `cmd-[` follow it, else the app's own order.
+- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). The sidebar copy alone calls `setAgentOrder()` (`syncOrder()` in `inbox.js`): that order while the agents list or the deck layout shows, else the app's own order. With the agents list shown in `mh`, `cmd-]` and `cmd-[` run `agent.next` / `agent.prev` and so follow the list.
 - Code: `mods/mh-spaces/inbox.js`.
 
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)

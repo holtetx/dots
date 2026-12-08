@@ -54,7 +54,8 @@ export function modeSwitch(t) {
 
 // The one place that sets the agent order (next/previous agent): the deck's columns while the
 // agents list or the deck layout shows, else the app's own order. The sidebar is in both layouts.
-let sent = "[]";
+// null: a fresh copy (after a layout switch) always sends once, so a deck order does not linger.
+let sent = null;
 export function syncOrder(byStatus) {
   const list = byStatus ? order(columns(agents())) : [];
   const text = JSON.stringify(list);
