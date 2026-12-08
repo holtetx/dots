@@ -97,10 +97,10 @@ function tick(view, cx) {
 }
 
 // The right end of the bar: unread spaces, when there are any.
-function team(t) {
-  const unread = (shared("mh.unread") ?? []).filter((e) => e.space !== focused()?.space).length;
+function unreadLink(t, f) {
+  const unread = (shared("mh.unread") ?? []).filter((e) => e.space !== f?.space).length;
   if (!unread) return null;
-  return h_flex().id("team-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+  return h_flex().id("bar-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
     .tooltip("Go to the one that has waited longest (⌃A N)")
     .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next"); })
     .child(div().size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0]))
@@ -147,8 +147,8 @@ export function barRender(view) {
   publishCi(f?.space, gh);
   const g = shownGit(view, f);
   const bar = h_flex().size_full().px(12).gap(16).items_center().overflow_hidden().bg(t.chrome).text_size(11.8).text_color(t.muted);
-  const crew = team(t);
-  if (!g) return bar.child(div().flex_1()).when(Boolean(crew), (el) => el.child(crew));
+  const unread = unreadLink(t, f);
+  if (!g) return bar.child(div().flex_1()).when(Boolean(unread), (el) => el.child(unread));
   const d = view.diff[JSON.stringify([g.machine, g.top])];
   const hide = Boolean(shared("mh.hide"));
   // A PR's title names the work: not shown while names are hidden.
@@ -184,5 +184,5 @@ export function barRender(view) {
     })
     .child(div().flex_1())
     .when(prs.length > 0, (el) => el.child(prList(prs, gh, t)))
-    .when(Boolean(crew), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(crew));
+    .when(Boolean(unread), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(unread));
 }

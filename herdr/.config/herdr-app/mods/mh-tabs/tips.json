@@ -24,7 +24,6 @@
   { "f": "mh-tabs.pr", "key": "^A P", "text": "the PR panel: CI checks and review status of this space's PR" },
   { "f": "mh-spaces.pr.fix", "key": "f in the PR panel", "text": "FIX sends a failed check to the space's Claude" },
   { "f": "mh-spaces.badge", "key": "click a PR badge", "text": "open the PR; a yellow square means new activity" },
-  { "f": "mh-spaces.bar.team-blocked", "key": "click NEEDS YOU in the git bar", "text": "go to the next agent that needs you" },
   { "f": "mh-spaces.sidebar.drop-space", "key": "drag a space", "text": "drop it on a folder to file it there" },
   { "f": "pane.zoom", "key": "⌘⇧↵ or ⌥Z", "text": "zoom the pane, or show all panes again" },
   { "f": "pane.split", "key": "⌘D / ⌘⇧D", "text": "split right or down" },

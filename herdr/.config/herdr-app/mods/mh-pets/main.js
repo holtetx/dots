@@ -35,8 +35,18 @@ const KINDS = Object.keys(AWAKE);
 const FURS = [["#e8a15a", "#b8703a"], ["#a6adc8", "#7f849c"], ["#ead9b8", "#c9b28f"], ["#b08968", "#7f5539"], ["#6c7086", "#45475a"]];
 const BELLY = "#f5efe6", PINK = "#f5a9b8", EYE = "#1e1e2e";
 const CELL = 3;
-const WIDTH = 11 * CELL;
-const ORDER = { blocked: 0, working: 1, done: 2, idle: 3 };
+const WIDTH = BODY[0].length * CELL;
+// Where the feet are, and the cushion they stand on (2 px into it).
+const FEET = 40;
+const CUSHION = { top: FEET - 2, h: 7 };
+
+// What each status looks like. order: left to right. hop: [px up, period]. sign(t, color): the mark beside it.
+const LOOK = {
+  blocked: { order: 0, pose: "awake", cushion: 0.8, hop: [5, 450], sign: (_t, c) => div().text_color(c).font_bold().child("!").loop("opacity", { from: 0.2, to: 1, period: 700 }) },
+  working: { order: 1, pose: "awake", cushion: 0.8, hop: [2, 900], sign: (_t, c) => div().w(14).text_color(c).frames(["·", "··", "···"], 400) },
+  done: { order: 2, pose: "awake", cushion: 0.8, hop: null, sign: () => div().text_color(PINK).child("♥").loop("opacity", { from: 0.5, to: 1, period: 1800 }) },
+  idle: { order: 3, pose: "asleep", cushion: 0.35, hop: null, word: "asleep", sign: (t) => div().w(16).text_color(t.dim).frames(["z", " z", "  Z", ""], 700) },
+};
 
 // The same agent is always the same animal.
 function hash(text) {
@@ -49,6 +59,8 @@ function hash(text) {
 const runsOf = (rows) => rows.map((row) => {
   const out = [];
   for (const c of row) out.at(-1)?.[0] === c ? out.at(-1)[1]++ : out.push([c, 1]);
+  // Rows are left-aligned: an empty run at the end draws nothing.
+  if (out.at(-1)?.[0] === ".") out.pop();
   return out;
 });
 const RUNS = Object.fromEntries(KINDS.map((k) => [k, { awake: runsOf(AWAKE[k]), asleep: runsOf(ASLEEP[k]) }]));
@@ -64,34 +76,27 @@ export default class Pets extends View {
     const t = theme();
     const hide = Boolean(shared("mh.hide"));
     const titles = new Map(terminals().map((k) => [k.address, k.labels?.["mh.description"]]));
-    const list = [...agents()].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9));
+    const lookOf = (a) => LOOK[a.status] ?? LOOK.idle;
+    const list = [...agents()].sort((a, b) => lookOf(a).order - lookOf(b).order);
     return h_flex().id("pets").size_full().px(12).gap(8).items_end().pb(5).overflow_x_hidden().border_t(1).border_color(t.border)
       .when(list.length === 0, (el) => el.child(div().pb(8).text_size(11).text_color(t.dim).child("Nobody home yet")))
       .children(list.map((a) => {
-        const st = a.status ?? "idle";
-        const color = t[st] ?? t.dim;
+        const look = lookOf(a);
+        const color = t[a.status] ?? t.dim;
         const h = hash(a.address);
-        const kind = KINDS[h % KINDS.length];
-        const asleep = st === "idle";
-        const runs = RUNS[kind][asleep ? "asleep" : "awake"];
-        const tall = runs.length * CELL;
-        // The pet stands on the cushion: its feet at 40 px.
-        const top = 40 - tall;
+        const runs = RUNS[KINDS[h % KINDS.length]][look.pose];
+        const top = FEET - runs.length * CELL;
         const name = titles.get(a.address) || telling(a) || a.program?.name || "agent";
-        const sign = st === "blocked" ? div().text_color(color).font_bold().child("!").loop("opacity", { from: 0.2, to: 1, period: 700 })
-          : st === "working" ? div().w(14).text_color(color).frames(["·", "··", "···"], 400)
-          : st === "done" ? div().text_color(PINK).child("♥").loop("opacity", { from: 0.5, to: 1, period: 1800 })
-          : div().w(16).text_color(t.dim).frames(["z", " z", "  Z", ""], 700);
-        return div().id(`pet-${a.address}`).relative().flex_none().w(WIDTH + 10).h(46).cursor_pointer()
-          .tooltip(`${hide ? "agent" : name} · ${asleep ? "asleep" : (WORDS[st] ?? st)}`)
+        return div().id(`pet-${a.address}`).relative().flex_none().w(WIDTH + 10).h(CUSHION.top + CUSHION.h + 1).cursor_pointer()
+          .tooltip(`${hide ? "agent" : name} · ${look.word ?? WORDS[a.status] ?? a.status}`)
           .on_click(() => { track("mh-pets.pet", "click"); run("agent.focus", { terminal: a.address }); })
           // The cushion, in the status colour.
-          .child(div().absolute().left(0).top(38).w(WIDTH + 4).h(7).rounded(4).bg(color).opacity(asleep ? 0.35 : 0.8))
+          .child(div().absolute().left(0).top(CUSHION.top).w(WIDTH + 4).h(CUSHION.h).rounded(4).bg(color).opacity(look.cushion))
           .child(div().absolute().left(2).top(top)
-            .when(st === "working", (d) => d.loop("top", { from: top, to: top - 2, period: 900 }))
-            .when(st === "blocked", (d) => d.loop("top", { from: top, to: top - 5, period: 450 }))
+            .when(Boolean(look.hop), (d) => d.loop("top", { from: top, to: top - look.hop[0], period: look.hop[1] }))
             .child(sprite(runs, FURS[Math.floor(h / KINDS.length) % FURS.length])))
-          .child(div().absolute().right(0).top(asleep ? 12 : 0).text_size(10).child(sign));
+          // The mark sits just above the animal's head.
+          .child(div().absolute().right(0).top(Math.max(0, top - 10)).text_size(10).child(look.sign(t, color)));
       }));
   }
 }

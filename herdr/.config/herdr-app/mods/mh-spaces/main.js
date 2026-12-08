@@ -1470,7 +1470,6 @@ export default class Spaces extends View {
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .tooltip(w.machine ? `${alias(w.name, this.hide)} · ${w.machine}` : alias(w.name, this.hide))
-      .relative()
       .w(RAIL_CELL)
       .h(26)
       .rounded(6)
@@ -1480,7 +1479,7 @@ export default class Spaces extends View {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => { track("mh-spaces.sidebar.rail-row", "click"); run("space.select", { id: w.id }); })
       .child(div().text_color(tint ?? (w.active ? t.foreground : t.muted)).when(Boolean(tint), (el) => el.font_bold())
-        .when(w.status === "working", (el) => el.loop("opacity", { from: 0.45, to: 1, period: 1600 }))
+        .when(w.status === "working", (el) => el.loop("opacity", { from: 0.5, to: 1, period: 1400 }))
         .when(w.status === "blocked", (el) => el.loop("opacity", { from: 0.3, to: 1, period: 700 }))
         .child(String(n))));
   }
