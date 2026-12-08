@@ -24,12 +24,18 @@
   { "f": "mh-tabs.pr", "key": "^A P", "text": "the PR panel: CI checks and review status of this space's PR" },
   { "f": "mh-spaces.pr.fix", "key": "f in the PR panel", "text": "FIX sends a failed check to the space's Claude" },
   { "f": "mh-spaces.badge", "key": "click a PR badge", "text": "open the PR; a yellow square means new activity" },
-  { "f": "mh-spaces.bar.team-blocked", "key": "click NEEDS YOU in the git bar", "text": "go to the next agent that needs you" },
   { "f": "mh-spaces.sidebar.drop-space", "key": "drag a space", "text": "drop it on a folder to file it there" },
   { "f": "pane.zoom", "key": "⌘⇧↵ or ⌥Z", "text": "zoom the pane, or show all panes again" },
   { "f": "pane.split", "key": "⌘D / ⌘⇧D", "text": "split right or down" },
   { "f": "tab.move", "key": "⌘⌃[ / ⌘⌃]", "text": "move the tab left or right" },
   { "f": "layout.toggle:sidebar", "key": "⌘B", "text": "show or hide the sidebar" },
   { "f": "mh-tabs.new-window", "key": "⌘⇧N", "text": "a second window onto the same spaces" },
-  { "f": "mh-help", "key": "⌘/", "text": "every key in one list" }
+  { "f": "mh-help", "key": "⌘/", "text": "every key in one list" },
+  { "f": "mh-tabs.layout", "key": "⌘⇧L or DECK", "text": "the deck: every agent as a card by status, with the picked one's terminal below" },
+  { "f": "mh-tabs.back", "key": "‹ › in the tab bar, or ⌃⌘, and ⌃⌘.", "text": "back and forward through the spaces and tabs you were in; the mouse's side buttons work over the tab bar and sidebar" },
+  { "f": "mh-tabs.unread-next", "key": "N unread in the git bar, or ⌃A N", "text": "go to the space that has waited longest since its agent finished; right-click a space to mark it unread" },
+  { "f": "mh-tabs.quick", "key": "⌃` or + in the tab bar", "text": "a quick terminal over the window; the same key hides it and the shell keeps running" },
+  { "f": "mh-tabs.reopen", "key": "⌘⇧T or + in the tab bar", "text": "reopen the tab you closed last, with the same Claude conversation" },
+  { "f": "mh-tabs.hide", "key": "⌃A H, or Hide names in the palette", "text": "before sharing your screen: fake folder, repo and branch names everywhere but in terminal text, which it cannot hide" },
+  { "f": "mh-tabs.agents", "key": "AGENTS at the top of the sidebar, or ⌃A A", "text": "see every agent by status instead of by folder" }
 ]

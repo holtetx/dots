@@ -1,7 +1,18 @@
 {
   "place": "none",
   "title": "Tabs",
-  "palette": [{ "title": "Usage", "command": "mh-tabs.usage", "words": "stats debug log" }],
+  "palette": [
+    {
+      "title": "Usage",
+      "command": "mh-tabs.usage",
+      "words": "stats debug log"
+    },
+    {
+      "title": "Hide names",
+      "command": "mh-tabs.hide",
+      "words": "screen share privacy fake names presentation"
+    }
+  ],
   "cloned_from": {
     "name": "tabs",
     "version": "0.1.17"

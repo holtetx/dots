@@ -30,4 +30,17 @@ want=$(jq -nc --arg f "$tasks/t1.output" '[{kind: "shell", name: "Wait a bit", d
 jq -nc '{hook_event_name: "PreToolUse", tool_use_id: "u1", tool_input: {subagent_type: "Explore", description: "Find the hook"}}' | run
 jq -nc '{hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "Explore", transcript_path: "/x/s.jsonl"}' | run
 jq -e 'length == 2 and (.[1] | .kind == "agent" and .name == "Find the hook" and .detail == "Explore" and .file == "/x/s/subagents/agent-a1.jsonl")' <<<"$(label)" >/dev/null || fail "agent label: $(label)"
+# Two of one type start together: each takes the oldest description, so the claim can be the other's.
+# Claude Code's own meta file names the agent.
+tr=$(mktemp -d)
+mkdir -p "$tr/s/subagents"
+echo '{"description":"Second task"}' >"$tr/s/subagents/agent-b2.meta.json"
+jq -nc '{hook_event_name: "PreToolUse", tool_use_id: "u2", tool_input: {subagent_type: "Explore", description: "First task"}}' | run
+jq -nc '{hook_event_name: "PreToolUse", tool_use_id: "u3", tool_input: {subagent_type: "Explore", description: "Second task"}}' | run
+jq -nc --arg p "$tr/s.jsonl" '{hook_event_name: "SubagentStart", agent_id: "b2", agent_type: "Explore", transcript_path: $p}' | run
+jq -e 'any(.[]; .name == "Second task" and (.file | endswith("agent-b2.jsonl")))' <<<"$(label)" >/dev/null || fail "meta name: $(label)"
+# ...and it took its own description, not the oldest: its sibling, with no meta file yet, gets the right one.
+jq -nc --arg p "$tr/s.jsonl" '{hook_event_name: "SubagentStart", agent_id: "b1", agent_type: "Explore", transcript_path: $p}' | run
+jq -e 'any(.[]; .name == "First task" and (.file | endswith("agent-b1.jsonl")))' <<<"$(label)" >/dev/null || fail "sibling name: $(label)"
+rm -r "$tr"
 echo ok

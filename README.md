@@ -58,6 +58,7 @@ You can edit the file while Herdr runs. Herdr reads it again within 2 seconds, a
 | `mh-board` | both | Board repos (`ctrl-a T`). `repos`: more `owner/repo` to show. `skip`: found repos to leave out. `hide`: parts of `owner/repo` names never shown. |
 | `mh-ssh` | work | SSH passwords from 1Password (`ctrl-a s`). See below. Without it, ssh uses only keys (the 1Password ssh agent). |
 | `mh-jira` | work | The Jira tab on the board. Without it, there is no Jira tab. |
+| `mh-run` | both | Commands for the run button in the tab bar (`ctrl-a r`): `{ "<folder>": [{ "name": "dev", "argv": ["npm", "run", "dev"] }] }`. `~/` is your home; the deepest folder that holds the shown folder wins; `argv` may be one string for the shell. Without it, there is no button. |
 | `mh-lunch` | work | The canteen for the lunch popup (`ctrl-a l`). Without it, `ctrl-a l` does nothing and the key list leaves it out. |
 
 Work Mac example (all values are placeholders):

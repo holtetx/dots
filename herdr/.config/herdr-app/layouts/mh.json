@@ -207,9 +207,49 @@
   ],
   "terminal_menu": "mh-menu",
   "toast": "mh-toast",
-  "theme": "pixel-hq",
+  "theme": {
+    "light": "pixel-hq-light",
+    "dark": "pixel-hq"
+  },
   "font": "JetBrains Mono",
   "ui_font": "JetBrains Mono",
   "padding": 8,
-  "gap": 8
+  "gap": 8,
+  "options": {
+    "pulse": {
+      "kind": "switch",
+      "label": "Working pulse",
+      "description": "A line that breathes on the focused pane's header while its agent works.",
+      "default": true
+    },
+    "header": {
+      "kind": "choice",
+      "label": "Pane header",
+      "description": "Always shown, or only while the pointer is on the pane.",
+      "default": "always",
+      "choices": [
+        {
+          "value": "always",
+          "label": "Always"
+        },
+        {
+          "value": "hover",
+          "label": "On hover"
+        }
+      ],
+      "set": {
+        "hover": {
+          "main": {
+            "content": {
+              "pane": {
+                "header": {
+                  "reveal": "hover"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }

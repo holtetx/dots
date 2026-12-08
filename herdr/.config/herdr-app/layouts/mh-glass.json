@@ -1,0 +1,257 @@
+{
+  "id": "root",
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "spaces",
+          "type": "block",
+          "content": {
+            "mod": "mh-spaces"
+          }
+        },
+        {
+          "id": "footer",
+          "type": "block",
+          "content": {
+            "mod": "mh-footer"
+          },
+          "size": {
+            "px": 26
+          }
+        }
+      ],
+      "size": {
+        "px": 308
+      },
+      "min": 44,
+      "max": 480,
+      "background": "chrome",
+      "resizable": false,
+      "radius": 0,
+      "border": {
+        "width": 1,
+        "color": "border"
+      }
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "mh-tabs"
+          },
+          "size": {
+            "px": 32
+          },
+          "window_drag": true,
+          "background": "chrome",
+          "radius": 0,
+          "border": {
+            "width": 1,
+            "color": "border"
+          }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "background": "canvas",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "accent"
+                  },
+                  "veil": 0.3,
+                  "corners": {
+                    "radii": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "outside": "canvas"
+                  },
+                  "gap": 10,
+                  "lone": true,
+                  "header": {
+                    "content": {
+                      "mod": "mh-pane"
+                    },
+                    "program_background": true,
+                    "height": 36,
+                    "position": "top",
+                    "reveal": "always"
+                  }
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "files",
+                        "props": {
+                          "bare": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "changes",
+                        "props": {
+                          "bare": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "pr",
+                      "type": "block",
+                      "content": {
+                        "mod": "mh-spaces",
+                        "props": {
+                          "pr": true
+                        }
+                      }
+                    }
+                  ],
+                  "active": "files"
+                }
+              ],
+              "size": {
+                "px": 368
+              },
+              "min": 280,
+              "max": 900,
+              "hidden": true,
+              "focus": {
+                "border": {
+                  "width": 1,
+                  "color": "accent"
+                }
+              },
+              "background": "chrome",
+              "radius": 0,
+              "border": {
+                "width": 1,
+                "color": "border"
+              }
+            }
+          ],
+          "padding": 0,
+          "gap": 8
+        },
+        {
+          "id": "git",
+          "type": "block",
+          "content": {
+            "mod": "mh-spaces",
+            "props": {
+              "bar": true
+            }
+          },
+          "size": {
+            "px": 26
+          },
+          "background": "chrome",
+          "radius": 0,
+          "border": {
+            "width": 1,
+            "color": "border"
+          }
+        }
+      ],
+      "resizable": false,
+      "gap": 8
+    }
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    16,
+    14
+  ],
+  "titlebar": "none",
+  "traffic_lights": [
+    -100,
+    -100
+  ],
+  "terminal_menu": "mh-menu",
+  "toast": "mh-toast",
+  "theme": "pixel-hq",
+  "font": "JetBrains Mono",
+  "ui_font": "JetBrains Mono",
+  "padding": 10,
+  "gap": 10,
+  "options": {
+    "pulse": {
+      "kind": "switch",
+      "label": "Working pulse",
+      "description": "A line that breathes on the focused pane's header while its agent works.",
+      "default": true
+    },
+    "header": {
+      "kind": "choice",
+      "label": "Pane header",
+      "description": "Always shown, or only while the pointer is on the pane.",
+      "default": "always",
+      "choices": [
+        {
+          "value": "always",
+          "label": "Always"
+        },
+        {
+          "value": "hover",
+          "label": "On hover"
+        }
+      ],
+      "set": {
+        "hover": {
+          "main": {
+            "content": {
+              "pane": {
+                "header": {
+                  "reveal": "hover"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "title": "Glass",
+  "window_blur": true,
+  "colors": {
+    "canvas": "#00000000",
+    "chrome": "#11111b8c",
+    "background": "#1e1e2eb3",
+    "border": "#ffffff24"
+  },
+  "terminal_opacity": 0.72
+}

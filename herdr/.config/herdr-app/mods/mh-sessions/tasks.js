@@ -9,13 +9,13 @@ import { track, trackKey, trackSubmit } from "./stats.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 // Catppuccin [Latte, Mocha] pairs, as in mh-spaces/jira.js.
-const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"], BLUE = ["#1e66f5", "#89b4fa"];
+import { GREEN, PURPLE, GRAY, BLUE, YELLOW, RED } from "./colors.js";
 const GH = {
   open: { icon: "mods/mh-spaces/git-pull-request.svg", color: GREEN, label: "Open" },
   draft: { icon: "mods/mh-spaces/git-pull-request-draft.svg", color: GRAY, label: "Draft" },
-  queued: { icon: "mods/mh-spaces/git-pull-request.svg", color: ["#df8e1d", "#f9e2af"], label: "Merge queued" },
+  queued: { icon: "mods/mh-spaces/git-pull-request.svg", color: YELLOW, label: "Merge queued" },
   merged: { icon: "mods/mh-spaces/git-merge.svg", color: PURPLE, label: "Merged" },
-  closed: { icon: "mods/mh-spaces/git-pull-request-closed.svg", color: ["#d20f39", "#f38ba8"], label: "Closed" },
+  closed: { icon: "mods/mh-spaces/git-pull-request-closed.svg", color: RED, label: "Closed" },
   "issue-open": { icon: "mods/mh-spaces/circle-dot.svg", color: GREEN, label: "Open" },
   "issue-done": { icon: "mods/workspace-chrome/circle-check.svg", color: PURPLE, label: "Closed" },
   "issue-skip": { icon: "mods/mh-spaces/circle-slash.svg", color: GRAY, label: "Not planned" },

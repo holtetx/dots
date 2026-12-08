@@ -2,8 +2,10 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
-import { WORDS } from "./pixel.js";
+import { exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
+import { darkOf } from "./pixel.js";
+import { BLUE, pick } from "./colors.js";
+import { alias } from "./alias.js";
 import { FINAL, badge, isPr, prsOf, spacePr } from "./github.js";
 import { track } from "./stats.js";
 
@@ -94,23 +96,15 @@ function tick(view, cx) {
   });
 }
 
-function team(t) {
-  const all = agents();
-  if (!all.length) return null;
-  const next = (status) => {
-    const list = agents().filter((a) => a.status === status);
-    if (!list.length) return;
-    const at = list.findIndex((a) => a.address === focused()?.terminal);
-    run("agent.focus", { terminal: list[(at + 1) % list.length].address });
-  };
-  return h_flex().flex_none().gap(14).items_center()
-    .child(div().text_color(t.dim).child(`${all.length} on the team`))
-    .children(Object.entries(WORDS).map(([status, word]) => [status, word, all.filter((a) => a.status === status).length]).filter(([, , n]) => n).map(([status, word, n]) =>
-      h_flex().id(`team-${status}`).gap(5).items_center().cursor_pointer().text_color(status === "idle" ? t.dim : t.muted).hover((s) => s.text_color(t.foreground))
-        .tooltip("Go to the next one")
-        .on_click(() => { track(`mh-spaces.bar.team-${status}`, "click"); next(status); })
-        .child(div().size(6).flex_none().rounded(3).bg(t[status]))
-        .child(`${n} ${word}`)));
+// The right end of the bar: unread spaces, when there are any.
+function unreadLink(t, f) {
+  const unread = (shared("mh.unread") ?? []).filter((e) => e.space !== f?.space).length;
+  if (!unread) return null;
+  return h_flex().id("bar-unread").flex_none().gap(5).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+    .tooltip("Go to the one that has waited longest (⌃A N)")
+    .on_click(() => { track("mh-spaces.bar.unread", "click"); run("mh-tabs.unread-next-click"); })
+    .child(div().size(6).flex_none().rounded(3).bg(pick(BLUE, darkOf(t))))
+    .child(`${unread} unread`);
 }
 
 // For mh-tabs' PR button: the panel's answer when newer than the sidebar's poll. Badges show no CI after a merge either.
@@ -153,16 +147,18 @@ export function barRender(view) {
   publishCi(f?.space, gh);
   const g = shownGit(view, f);
   const bar = h_flex().size_full().px(12).gap(16).items_center().overflow_hidden().bg(t.chrome).text_size(11.8).text_color(t.muted);
-  const crew = team(t);
-  if (!g) return bar.child(div().flex_1()).when(Boolean(crew), (el) => el.child(crew));
+  const unread = unreadLink(t, f);
+  if (!g) return bar.child(div().flex_1()).when(Boolean(unread), (el) => el.child(unread));
   const d = view.diff[JSON.stringify([g.machine, g.top])];
-  const prs = prsHere(f, gh);
+  const hide = Boolean(shared("mh.hide"));
+  // A PR's title names the work: not shown while names are hidden.
+  const prs = hide ? [] : prsHere(f, gh);
   const icon = (path) => svg(path).size(13).flex_none().text_color(t.dim);
   return bar
     .child(h_flex().id("bar-branch").flex_none().max_w(300).gap(6).items_center()
-      .tooltip(g.linked ? `${g.branch} (worktree)` : g.branch)
+      .tooltip(alias(g.branch, hide) + (g.linked ? " (worktree)" : ""))
       .child(icon("mods/workspace-chrome/git-branch.svg"))
-      .child(div().min_w(0).truncate().text_color(t.foreground).child(g.branch))
+      .child(div().min_w(0).truncate().text_color(t.foreground).child(alias(g.branch, hide)))
       .when(g.linked, (el) => el.child(div().flex_none().text_color(t.dim).child("worktree")))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`↑${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`↓${g.behind}`))))
@@ -174,7 +170,7 @@ export function barRender(view) {
       ];
       return el
         .when(Boolean(b?.files), (el) => el.child(h_flex().id("bar-branch-diff").flex_none().gap(6).items_center()
-          .tooltip(`This branch compared with ${d.base}`)
+          .tooltip(`This branch compared with ${alias(d.base, hide)}`)
           .child(icon("mods/mh-spaces/file-diff.svg"))
           .child(plural(b.files, "file"))
           .children(counts(b))))
@@ -188,5 +184,5 @@ export function barRender(view) {
     })
     .child(div().flex_1())
     .when(prs.length > 0, (el) => el.child(prList(prs, gh, t)))
-    .when(Boolean(crew), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(crew));
+    .when(Boolean(unread), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(unread));
 }

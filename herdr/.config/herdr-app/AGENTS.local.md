@@ -22,11 +22,12 @@ Inspired by Pixel HQ (github.com/bnhan2710/pixel-hq), built by hand.
 - Tab bar overflow (`mh-tabs`, from Herdr's `sheet-tabs` in 0.1.21): no scrollbar. Tabs out of view, even partly, are counted in a `‹ N` / `N ›` pill (`button()`) on that side, with a fade at the strip's edge. A click (`mh-tabs.more`) opens `mh-tabs` itself as a popup (`props.hidden`, `renderMenu()`) listing them, with up/down and enter. `hidden()` adds `GAP` between the tab widths, so keep it equal to the strip's gap.
 - Toasts (`mh-toast`): a framed card with no Herdr frame (`mod.json` overlay frame none). The title on the first line; a chip (`NEEDS YOU`, `DONE`, `ERR`, `WARN`, `OK`, `INFO`) with the space and branch, or the body, on the second. `ctrl-a N` (`mh-tabs.test-toast`) shows a sample, the next kind each time.
 - Pane headers: `mods/mh-pane` (a clone of Herdr's `pane`), always shown, 36 px: program, folder (folder and branch in its tooltip), the pane's status chip. A zoomed tab shows the zoom icon and `+N` (hidden panes) after its name. The session title shows as a chip only in a split tab: the tab already shows it. On a full-screen program (btop, vim) the header takes the program's background (`program_background`) and black or white text (`programInk()`, from Herdr's `sheet-pane`), with no divider.
-- Git bar: branch, diff, PRs, then `N on the team` and a count per status (`team()` in `bar.js`). A click goes to the next agent in that state.
-- Sidebar: folders use Pixel HQ's metro line colors (`MARK` in `folders.js` and its copies). Under a folder's name, its checkout's branch on a faint tint of the folder's color, with no outline (`branchLine()`; `checkoutBranch()` picks the one most of its spaces share). The track is a solid, softened version of the folder's color (`soften()`) and ends at the last station. A station per space is framed in the folder's color and filled with its status color while an agent is busy (working pulses slowly and keeps its spinner on the right, blocked pulses fast); the shown space has a light core. A row gets a second line only with something of its own: the space name when the title is a session and no folder names it, a branch other than the folder's (a worktree), `N agents` from 2. Its branches: the row's own, then each agent's when it works on another (`rowBranches()`), each with its agents in the tooltip. The shown space's row takes its branch from the focused tab (`rowGit()`). A space with two or more busy agents gets count chips. Subagent rows sit on the track with a blue spinner.
+- Git bar: branch, diff, PRs, then `N unread` when there are unread spaces (`unreadLink()` in `bar.js`). The team and per-status counts were removed on 2026-12-08: the owner found them not interesting.
+- Sidebar: no track line and no stops beside the rows (removed 2026-12-08: the owner found them space-wasting and unnecessary). A row under a header sits 14 px in (`NEST`); its status mark is at its right. Do not bring the line back. What tells things apart instead: a hairline between folders, a fainter rule between one session and the next, and a dimmer title on a session that is idle, read and not shown.
+- Sidebar: folders use Pixel HQ's line colors (`MARK` in `colors.js`). Under a folder's name, its checkout's branch on a faint tint of the folder's color, with no outline (`branchLine()`; `checkoutBranch()` picks the one most of its spaces share). A row gets a second line only with something of its own: the space name when the title is a session and no folder names it, a branch other than the folder's (a worktree), `N agents` from 2. Its branches: the row's own, then each agent's when it works on another (`rowBranches()`), each with its agents in the tooltip. The shown space's row takes its branch from the focused tab (`rowGit()`). A space with two or more busy agents gets count chips. Subagent rows have a blue spinner.
 - A PR with new activity has a small yellow square on its icon (sidebar and board).
-- The footer's limits are 5-segment gauges. `mh-tabs` sets the Dock badge to the number of agents that need you.
-- Folder and space colors: `MARK` (folders.js and its copies in mh-sessions, mh-picker, mh-panes), 12 soft colors; new spaces get one of the first 6. Fixed colors: GitHub and Jira states are Catppuccin pairs `[Latte, Mocha]`, defined once in `mods/mh-spaces/jira.js`.
+- The footer's limits are 5-segment gauges. A tick on each marks how much of its window (5 h, 7 d) has passed, from `resets_at` in `limits.json`: lit segments past the tick mean the limit comes before the reset, and the tick turns red then. The tooltip says "heading for N%", a straight line from the use so far (`pace()` in `mods/mh-footer/report.js`). `mh-tabs` sets the Dock badge to the number of agents that need you.
+- Folder and space colors: `MARK` (`colors.js`, an identical copy in each mod that needs it), 12 soft colors; new spaces get one of the first 6. Fixed colors: GitHub and Jira states are Catppuccin pairs `[Latte, Mocha]`, in the same `colors.js` (`jira.js` re-exports them for the mh-spaces files that import from it).
 
 ## Herdr updates
 
@@ -69,6 +70,85 @@ All `mh-state.json` keys, their shape and which Mac needs them: README.md in dot
 ## Sidebar
 
 One list: folders (projects), then spaces. A space is one session. Its row shows its name when someone renamed it, else its most urgent agent's `mh.description` label or title (`mods/mh-spaces/title.js`), and that agent's status. The folder `+` and `cmd-shift-c` start a space with `claude`. Each folder, Other and SSH list their spaces by recent activity: the newest `changed_at` of their tabs (an agent's state change), so there is no order by hand. `cmd-k` (`mh-sessions`) lists Spaces the same way and Open sessions by agent `seq`. `cmd-[` / `cmd-]` (`mh-tabs`) go through the agents of the spaces the sidebar shows, in its order. When the shown space closes, `mh-tabs` (`followClose()`) shows the one below it in the sidebar, or the one above when it was last, instead of Herdr's pick from its history.
+
+## Deck (`cmd-shift-l`, DECK in the tab bar)
+
+- A second layout, `layouts/mh-deck.json` ("Deck"): every agent as a card in four columns (NEEDS YOU, WORKING, DONE, IDLE), and under them the picked agent's terminal at full size (an agent block). `mh-tabs.layout` switches between `mh` and `mh-deck` only; Herdr's `layout.switch` would walk its own layouts too.
+- `mods/mh-deck`: a click on a card runs `agent.focus` (the space and tab follow, so the tab bar and git bar do too); a double-click also goes back to `mh`. Blocked and done cards are oldest first, working and idle newest first (`deck.js`, test: `node mods/mh-deck/deck.test.mjs`). The sidebar's rail sets that order (`syncOrder()` in `mh-spaces/inbox.js`), so Herdr's `agent.next` / `agent.prev` walk the cards; `cmd-[` / `cmd-]` (`mh-tabs`) keep the sidebar's order in the deck.
+- A card: a small square in the folder's color (the space's, outside a folder) filled with the status (blocked pulses), the session title, age since the last state change, the space, the branch, and the agent's first open PR with its CI mark.
+- The layout keeps the `mh-spaces` sidebar as a rail (44 px) with the footer: another layout starts its mods fresh, and the sidebar copy is what publishes titles' git, PRs and folders (`shared("git.places")`, `shared("github")`, `shared("space-folders")`); the footer syncs `mh-state.json`. Do not remove them from it.
+- No side panel there: the tab bar hides FILES, CHANGES and PR. Pane commands (split, zoom) fail while the agent block has the keyboard; `cmd-w` then closes the tab.
+
+## Back and forward (`‹ ›` in the tab bar, `cmd-ctrl-,` / `cmd-ctrl-.`)
+
+- `mh-tabs` keeps the last 50 spaces and tabs shown, in `localStorage` so a layout switch does not lose them (`mods/mh-tabs/nav.js`, test: `node --test mods/mh-tabs/nav.test.mjs`). Back shows the one before, forward undoes it; a new place drops what was forward. Entries whose space or tab is gone are skipped. A move is two commands (space, then tab), so what shows in between is not recorded (`pending`).
+- The mouse's side buttons do the same, but only over the tab bar and the sidebar (the sidebar sends `mh-tabs.back-mouse`). A mod sees presses on its own elements only: over a terminal the side buttons go to the program in it. Herdr has no way around that.
+
+## Unread (blue dot on a row, `N unread` in the git bar, `ctrl-a n`)
+
+- A space is unread when one of its agents is `done` (Herdr: finished while you were not looking; looking at it makes it `idle`), or one of its terminals has the label `mh.unread` (the space menu's Mark unread writes the time; `hc label <t> mh.unread=1` works too). `mods/mh-spaces/unread.js`, test: `node --test mods/mh-spaces/unread.test.mjs`.
+- The sidebar copy removes the label when its space becomes the shown one, so a mark on the shown space stays until you come back to it. The label is on the core terminal: it survives a restart and every window sees it.
+- The sidebar publishes `shared("mh.unread")` (`[{ space, at, terminal, by }]`, the longest wait first). `mh-tabs.unread-next` and the git bar's `N unread` go to the first that is not shown.
+
+## Hover card and recap (sidebar rows)
+
+- Resting the pointer on a row for 400 ms shows a card beside the sidebar (`mods/mh-spaces/card.js`): title, folder, branch with ahead/behind, each link with its review word and CI, each agent with status, context fill, recap and its latest prompt, and what runs under it. The row's title and own-branch tooltips are gone: the card says it.
+  - Its lines can be clicked: a link opens in the browser, an agent is shown, a subagent or shell is followed, a port opens in the browser (`press()` in `card.js`).
+  - The card is a `Popup` with our own open state (`cardHover()` in `main.js`), not a `HoverCard`: it stays open while the pointer is on the row or on the card. Two traps, both seen on 2026-12-08: a `HoverCard` stays open over its whole wrapper, margins included, which covered the rows below; and a surface hung from the row itself blocks the rows under it, so the popup hangs from a 1 px point at the row's top right corner. Enter and leave events between two rows come in either order.
+- The latest prompt is the last line of `~/.cache/herdr-claude/<terminal>.prompts` (kept by `herdr-title.sh`), read on hover, this computer only.
+- Subagent lines (`↳` under a row, and RUNNING in the hover card): the name and the worktree come from Claude Code's own `agent-<id>.meta.json` beside the transcript (`description`, `worktreePath`; `mods/mh-spaces/subagents.js`, `refreshSubs()` every 4 s; the branch is asked of git only until the agent has named it, this computer only). The hook's `claude.running` name is the fallback (and all a remote machine has): the hook takes it from the same meta file when that exists as the agent starts, else from the tool call before the start, which can be another agent's when several of one type start together (seen 2026-12-08). A subagent in a worktree shows its branch once it has named it; Claude Code's own `worktree-agent-…` is not shown.
+- Idle sessions: where a folder has both busy and idle sessions, the idle ones (not the shown or an unread one) fold into one `N idle sessions` line under the busy ones; a click opens it (`shared("spaces.idle-open")`, not kept over a restart). A folder with no busy session stays a plain list. A folded idle session keeps its place in `spaces.order`, so the keys still reach it. The owner asked for this on 2026-12-08, and for the line to stand apart so it does not read as part of the session above.
+- The checkout's branch: on the rows of the busy sessions that are on it, under the folder's name when none is (a busy session in a worktree shows its own branch and does not count) (owner's choice, 2026-12-08).
+- At most three subagent/shell lines under a row, then `+N more` (a click shows all).
+- Colours shared by mods are in `colors.js` (`MARK`, `markOf`, `fillOf`, the Catppuccin pairs, `pick`), an identical copy in each mod that needs it; `mods/mh-spaces/colors.test.mjs` fails when a copy differs.
+- A click that runs an `mh-tabs` command runs it as `mh-tabs.<command>-click` (as the mouse buttons run `back-mouse`): the click logged itself, so the command loop does not log a key press. No declaration is needed for the suffixed name.
+- Recap: one dim line under a row whose lead agent is not working, saying whose move it is. It is the agent's own report (`terminals()[i].report`: `{ msg, kind, state }`), which Claude Code sends with its status: "answer: Run the migration on prd? (Yes · No)" (kind `question`, shown as "asks: …"), "trust this folder" (kind `permission`, shown as "needs: …"), or what it did when it stopped. No hook and no model call. `recapOf()` in `mods/mh-spaces/title.js`; `mh-toast` has its own copy and shows it as the toast's second line. While an agent works its report is the current step, so the line is hidden.
+
+## Port chips (sidebar rows)
+
+- Under a row, a chip per TCP port a program in one of the space's terminals listens on (`:5173`); a click opens `http://localhost:<port>`. Also in the hover card. This computer only.
+- The sidebar copy runs `lsof -iTCP -sTCP:LISTEN -P -n -Fpn` and `ps -axo pid=,ppid=` every 10 s while the window shows, and keeps a port only when its process descends from a terminal's `pid` (`terminals()[i].pid`): the Mac's services and editors descend from none. Ports from 49152 up are left out: the system hands those out itself (Claude Code's own sockets, a browser's debug port). `mods/mh-spaces/ports.js`, test: `node --test mods/mh-spaces/ports.test.mjs`. At most 5 chips, then `+N`.
+
+## Quick terminal (``ctrl-` ``, Quick terminal in the `+` menu and the palette)
+
+- `mh-tabs.quick` shows a shell over the layout (a kept window, key `quick`, 70% by 50%), started in the shown space's folder; the same key, or HIDE, hides it and the shell keeps running. END ends the shell.
+- The shell is a core terminal started with `hc run --keep --label mh.quick=1` and no `herdr.space` label, so it is in no space, tab or sidebar. One per Mac: the next press finds the live one by its label, also after a restart, so it keeps the folder it was started in. `mods/mh-quick` is its title bar (what the window is dragged by) and sets `shared("quick.overlay")` while the window is open.
+- It does not take the keyboard when it opens: click in it. Herdr 0.1.21 has no command that focuses a terminal in a window (`pane.focus {terminal}` answers "no such pane"). A layout switch closes it; the key brings it back.
+
+## Reopen a closed tab (`cmd-shift-t`, Reopen closed tab in the `+` menu)
+
+- `mh-tabs` notes every local tab every 2 s (`tabsOf()` in `mods/mh-tabs/closed.js`: space, name, folder, `claude.session`), because a tab closed by the menu or by its program ending is seen only after its labels are gone. A tab missing at the next pass goes on `shared("closed.tabs")` (the last 20, newest last); more than 3 gone at once is a machine dropping, not a close. Only the main window keeps the list.
+- Reopen takes the newest: `tab.new` in its space with `claude --resume <id>` in the session's folder, or a shell in the folder when it had no Claude; a new space when its space is gone. Test: `node --test mods/mh-tabs/closed.test.mjs`.
+
+## Hide names (`ctrl-a h`, palette: Hide names)
+
+- For screen sharing. `shared("mh.hide")` on: folder, repo, space and branch names are drawn as fake ones ("quiet-heron") in the sidebar, hover card, git bar, pane header, toasts and deck; PR titles, PR badges on the git bar and deck, and the hover card's links and latest prompt are left out. A yellow `NAMES HIDDEN` chip shows in the tab bar while it is on; a click turns it off.
+- `alias(name, on)` and `aliasPath(path, on)` in `alias.js`, copied unchanged into each mod that draws names (mh-spaces, mh-pane, mh-toast, mh-deck, mh-quick) like `pixel.js`. The same name always gets the same fake one. Test: `node --test mods/mh-spaces/alias.test.mjs`.
+- Also while it is on: the WATCHING section is not drawn, PR badge tooltips say only the number and state, and the PR panel fakes the branch and base (its PR title stays).
+- Not hidden: terminal text, session titles (`mh.description`), recap lines, tab names, and the dialogs (board, tasks, `cmd-k`, link dialog). A new place that draws a folder, repo or branch name must call `alias()`. `mods/mh-spaces/hide.test.mjs` enforces it for the chrome's files: a line that draws such a name without `alias()`/`aliasPath()` fails the tests unless it ends with `// shown: <reason>`. It reads lines, so it is a net, not a proof: a name put in a variable first and drawn on another line gets past it.
+
+## Run button (`▶ DEV ▾` in the tab bar, `ctrl-a r`)
+
+- Shows when `shared("mh-run")` (`mh-state.json`, by hand: `{ "<folder>": [{ name, argv }] }`) has commands for the focused pane's folder, in a local space; the deepest configured folder wins (`runsFor()` in `mods/mh-tabs/runs.js`, test beside it). `▶` runs the shown command with `pane.split {direction: "down", argv}`; `▾` steps to the next command (Herdr has no menu a mod can open from a button without an overlay). The pick is kept per space until the app restarts.
+
+## Looks: layout options and the light theme
+
+- `layouts/mh.json` declares `options` (Settings > Look, kept in `settings.json` under `layouts.mh`):
+  - `pulse` (switch, on): a 2 px line that breathes on the focused pane's header while its agent works (`mh-pane`, `layoutOptions().pulse`).
+  - `header` (choice, `always` / `hover`): `hover` patches the pane header's `reveal`, so it shows only while the pointer is on the pane.
+- Both layouts have `"theme": { "light": "pixel-hq-light", "dark": "pixel-hq" }` and follow the system's appearance (or `appearance` in `settings.json`). `themes/pixel-hq-light.json` is Catppuccin Latte. A hard-coded colour needs a light and a dark value: `markOf(name, dark)` darkens the folder pastels on a light theme (in `colors.js`), the tab pill's lavender is `LAVENDER` there, and its hover is a `[Latte, Mocha]` pair in `mh-tabs`. Never add an inline copy of `MARK` or a pair to a mod: copy `colors.js` into it.
+- To look at an option or the light theme without touching the main window: `new-window.sh`, then edit `~/.config/herdr-app-2/settings.json` (`"appearance": "light"`, `"layouts": { "mh": { "header": "hover" } }`) and `HERDR_APP_HOME=~/.config/herdr-app-2 herdr-app shot x.png`.
+- In the rail, a space's number is in its status colour (working breathes, blocked blinks, done is green, idle is plain); no spinner there, the owner found it noisy (2026-12-08). A blocked one also carries a `!` after its number, so it is not told by colour alone.
+- The rail's footer (44 px) shows one gauge, the 5-hour limit; a click on it opens Settings.
+- `layouts/mh-glass.json` ("Glass" in Settings > Look) is a first cut, not polished: `mh.json` with `window_blur`, transparent `canvas`, translucent `chrome` and `background`, `terminal_opacity` 0.72, square panes and blocks, and a 10 px gap. Dark only (its colours are hex with alpha). `herdr-app shot` does not show the desktop behind the window, so judge it on the screen. It is a copy: a change to `mh.json`'s tree must be made here too.
+
+## Inbox and agents list (sidebar)
+
+The owner asked for these back on 2026-12-08; the session archive stays out.
+
+- UNREAD (called NEEDS YOU until 2026-12-08; the deck keeps that name for its blocked column): pinned above the folder list, outside its scroll, a card per agent that waits on you: blocked ones, and the agent of each unread space (`needsYou()` in `mods/mh-spaces/unread.js`, tested). Not the agent in the focused pane. A card has the title, the recap line (else the space) and the age; a click goes to the agent. Not drawn when empty, in the rail, or in the agents list.
+- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). The sidebar copy alone calls `setAgentOrder()` (`syncOrder()` in `inbox.js`): that order while the agents list or the deck layout shows, else the app's own order. With the agents list shown in `mh`, `cmd-]` and `cmd-[` run `agent.next` / `agent.prev` and so follow the list.
+- Code: `mods/mh-spaces/inbox.js`.
 
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)
 
@@ -172,7 +252,7 @@ Choices the owner made. Do not change them without a question.
 ## Decided against
 
 - No `cmd-s` key, no tmux split, rename or layout keys.
-- No agents list and no session archive in the sidebar.
+- No session archive (in the sidebar or `cmd-k`).
 - `review-pr` (a shared team skill) does not call herdr-link. A rule in `~/.claude/CLAUDE.md` does that. Both are on the work Mac only, not in dots.
 - The worktree options stay (`alt-shift-c`, picker, board and tasks rows).
 - No generated lunch images: Claude's SVG drawings looked bad, and the Gemini free tier allows 0 image requests.

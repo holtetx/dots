@@ -3,6 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, focused, hc, layout, nextCommand, notify, run, setShared, shared, terminals, theme, window as appWindow } from "herdr";
+import { alias } from "./alias.js";
 import { CHECK_LOOK, FINAL, GH, REVIEW_FIELDS, badge, graphql, open, reviewsOf, spacePr, stateOf } from "./github.js";
 import { CHECKS, checksOf, countLine, mergeOf, fixPrompt, groupsOf, splitName, took, worst } from "./checks-data.js";
 import { find } from "./find.js";
@@ -29,8 +30,8 @@ function statusLines(st, t, dark) {
       .child(chip(word.toUpperCase(), color))
       .when(live && Boolean(st.merge), (el) => el.child(mergeChip(st.merge.toUpperCase(), t, dark))))
     .child(h_flex().min_w(0).gap(8).text_size(11).text_color(t.dim)
-      .child(div().min_w(0).truncate().child(st.branch))
-      .child(div().flex_none().child(`→ ${st.base}`))
+      .child(div().min_w(0).truncate().child(alias(st.branch, Boolean(shared("mh.hide")))))
+      .child(div().flex_none().child(`→ ${alias(st.base, Boolean(shared("mh.hide")))}`))
       .child(div().flex_none().text_color(pick(GREEN, dark)).child(`+${st.added}`))
       .child(div().flex_none().text_color(pick(RED, dark)).child(`-${st.deleted}`)));
 }

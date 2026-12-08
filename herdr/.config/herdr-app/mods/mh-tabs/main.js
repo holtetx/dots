@@ -1,10 +1,14 @@
+import { LAVENDER } from "./colors.js";
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { button, mark } from "./pixel.js";
+import { button, chip, darkOf, mark } from "./pixel.js";
 import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
-import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
+import { can, empty, go, visit } from "./nav.js";
+import { closedOf, push, reopen, tabsOf } from "./closed.js";
+import { runsFor } from "./runs.js";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, hc, home, appHome, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -16,6 +20,9 @@ function togglePanel(id) {
   run("layout.show", { id: "panel" });
   return true;
 }
+
+// mh and the deck (layouts/mh-deck.json) are the two layouts in use: Herdr's layout.switch would walk its own too.
+const toggleDeck = () => run("layout.switch", { name: shared("layout") === "mh-deck" ? "mh" : "mh-deck" });
 
 // Same as mh-spaces/title.js (mods can't import each other): drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
@@ -95,6 +102,8 @@ let held = { order: [], last: null };
 function navigate(command) {
   const by = command.endsWith("-next") ? 1 : -1;
   const spaceStep = command.startsWith("space-");
+  // The sidebar's agents list sets the app's agent order (syncOrder in mh-spaces/inbox.js): follow it.
+  if (!spaceStep && shared("sidebar.mode") === "agents" && shared("layout") === "mh") { run(by > 0 ? "agent.next" : "agent.prev"); return; }
   const current = spaceStep ? (focused()?.space ?? spaces().find((s) => s.active)?.id) : focused()?.terminal;
   if (current !== held.last) held.order = spaceOrder();
   const ids = new Set(spaces().map((s) => s.id));
@@ -109,7 +118,83 @@ function navigate(command) {
   }
 }
 
-const LAVENDER = "#b4befe";
+// Back and forward (nav.js): the spaces and tabs shown. Kept across a layout switch, which starts mods fresh.
+const nav = { ...empty(), ...JSON.parse(localStorage.getItem("nav") ?? "null"), pending: null };
+let navText = "";
+function keepNav() {
+  const text = JSON.stringify({ list: nav.list, at: nav.at });
+  if (text !== navText) localStorage.setItem("nav", text);
+  navText = text;
+}
+const alive = (e) => spaces().some((s) => s.id === e.space && s.tabs.some((tab) => tab.id === e.tab));
+function travel(by) {
+  const to = go(nav, by, alive);
+  if (!to) return;
+  run("space.select", { id: to.space });
+  run("tab.select", { id: to.tab });
+}
+
+// The quick terminal: one shell per window, shown over the layout and hidden again by the same
+// key. It has no herdr.space label, so it is in no space, tab or sidebar; --keep and the label
+// mh.quick let the next press, and the next start, find it again.
+async function quick(cx) {
+  const open = shared("quick.overlay");
+  if (open) {
+    closeOverlay(open);
+    setShared("quick.overlay", null);
+    const from = shared("quick.from");
+    if (from && panes().some((p) => p.pane === from)) run("pane.focus", { pane: from });
+    return;
+  }
+  let terminal = terminals().find((k) => k.state === "live" && k.labels?.["mh.quick"] && !k.address.includes("/"))?.address;
+  if (!terminal) {
+    const space = spaces().find((s) => s.active);
+    const folder = (!space?.machine && (focused()?.cwd || space?.folder)) || home();
+    const r = await hc(["run", "--json", "--bg", "--keep", "--no-parent", "--no-notify", "--cwd", folder, "--label", "mh.quick=1"]);
+    terminal = r.code === 0 ? JSON.parse(r.stdout).address : null;
+    if (!terminal) throw new Error((r.stderr || r.stdout || "hc run failed").trim());
+    for (let waited = 0; waited < 3000 && !terminals().some((k) => k.address === terminal); waited += 25) await new Promise((done) => cx.timer.after(25, done));
+  }
+  setShared("quick.from", focused()?.pane ?? null);
+  openOverlay({ kind: "window", key: "quick", keep: true, width: 0.7, height: 0.5, layout: { type: "column", children: [
+    { type: "block", size: { px: 28 }, content: { mod: "mh-quick", props: { terminal } } },
+    { type: "block", content: { terminal } },
+  ] } });
+  // A window does not take the keyboard when it opens, and pane.focus {terminal} knows only
+  // panes and layout blocks ("no such pane"): a click in it does.
+}
+
+// The run button: this folder's commands from shared("mh-run") (mh-state.json), the one
+// picked last first. Local spaces only: the list is this Mac's.
+let picked = {};
+function runs() {
+  const space = spaces().find((s) => s.active);
+  if (!space || space.machine) return { list: [], at: 0 };
+  const place = focused()?.cwd || space.folder;
+  const list = runsFor(shared("mh-run"), place, home());
+  return { list, at: Math.min(picked[space.id] ?? 0, Math.max(0, list.length - 1)), space: space.id };
+}
+function runNow(via) {
+  const { list, at } = runs();
+  const c = list[at];
+  if (!c) { notify({ title: "No run command for this folder", body: "Add one under mh-run in mh-state.json", level: "info", timeout: 4000 }); return; }
+  // An implicit split fails while a layout block or a window has the keyboard.
+  const pane = focused()?.pane;
+  if (!pane) { notify({ title: "Click a pane first", body: "The run command starts in a split below the focused pane", level: "info", timeout: 4000 }); return; }
+  track("mh-tabs.run", via);
+  run("pane.split", { direction: "down", pane, argv: c.argv });
+}
+
+function unreadNext() {
+  const shown = spaces().find((s) => s.active)?.id;
+  const next = (shared("mh.unread") ?? []).find((e) => e.space !== shown);
+  if (!next) return notify({ title: "Nothing unread", level: "info", timeout: 3000 });
+  if (next.terminal) run("agent.focus", { terminal: next.terminal });
+  else run("space.select", { id: next.space });
+}
+
+// Catppuccin lavender: [Latte, Mocha].
+const HOVERS = ["#0000000d", "#ffffff0d"];
 // The tab row's gap, counted in hidden().
 const GAP = 6;
 
@@ -131,11 +216,39 @@ export default class Tabs extends View {
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     watchUsage(cx);
+    // Closed tabs, for cmd-shift-t: every tab is noted on each pass, since a tab closed by
+    // the menu or by its program ending is seen only once its labels are gone. Shared, so
+    // the + menu can offer it; only the main window keeps it.
+    if (appHome() === `${home()}/.config/herdr-app`) {
+      let seen = null;
+      cx.timer.every(2000, () => {
+        const now = tabsOf(spaces(), panes(), terminals());
+        // An empty list is the app starting or a core away.
+        if (seen && Object.keys(now).length) {
+          const gone = closedOf(seen, now);
+          if (gone.length) setShared("closed.tabs", push(shared("closed.tabs") ?? [], gone, Date.now()));
+        }
+        if (Object.keys(now).length) seen = now;
+      });
+    }
     // Keys (keys.json "mh-tabs.<command>"); copy-mode and fingers act on the focused terminal through mh-copy.
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       for (;;) {
-        const command = await nextCommand();
-        track(`mh-tabs.${command}`, "key");
+        // "<command>-click": a click somewhere ran it and logged itself there. Bare, it came from a key.
+        const [, command, clicked] = (await nextCommand()).match(/^(.*?)(-click)?$/);
+        const key = !clicked;
+        if (command === "quick") {
+          if (key) track("mh-tabs.quick", "key");
+          await quick(cx).catch((e) => notify({ title: "Couldn't open the quick terminal", body: String(e?.message ?? e), level: "error" }));
+          continue;
+        }
+        // back-mouse, forward-mouse: a side button pressed over the sidebar (mh-spaces).
+        const move = command.match(/^(back|forward)(-mouse)?$/);
+        if (key || move?.[2]) track(`mh-tabs.${move?.[1] ?? command}`, move?.[2] ? "mouse" : "key");
+        if (move) {
+          travel(move[1] === "back" ? -1 : 1);
+          continue;
+        }
         // The sidebar (mh-spaces) runs these; see shared("spaces.command") there.
         if (["tasks", "board", "link", "link-space", "new-session", "watch", "workflows"].includes(command)) {
           setShared("spaces.command", { command, at: Date.now() });
@@ -155,6 +268,31 @@ export default class Tabs extends View {
         if (command === "pr") {
           // Opening it from the keyboard gives it the keyboard (mh-spaces/pr.js).
           if (togglePanel("pr")) setShared("pr.focus", Date.now());
+          continue;
+        }
+        // The space that has waited longest unread (mh-spaces keeps the list), but the shown one.
+        if (command === "unread-next") {
+          unreadNext();
+          continue;
+        }
+        // Screen-share mode: fake folder, repo and branch names in every mh-* mod (alias.js).
+        if (command === "hide") {
+          setShared("mh.hide", !shared("mh.hide"));
+          continue;
+        }
+        if (command === "agents") { setShared("sidebar.mode", shared("sidebar.mode") === "agents" ? "spaces" : "agents"); continue; }
+        if (command === "run") { runNow("key"); continue; }
+        if (command === "reopen") {
+          const list = shared("closed.tabs") ?? [];
+          const rec = list.at(-1);
+          if (!rec) { notify({ title: "No closed tab to reopen", level: "info", timeout: 3000 }); continue; }
+          setShared("closed.tabs", list.slice(0, -1));
+          const { command: name, args } = reopen(rec, spaces().map((s) => s.id));
+          run(name, args);
+          continue;
+        }
+        if (command === "layout") {
+          toggleDeck();
           continue;
         }
         if (command === "usage") {
@@ -215,6 +353,7 @@ export default class Tabs extends View {
 
   // The popup: the hidden tabs of one side, up/down and enter or a click.
   renderMenu(t) {
+    const lavender = LAVENDER[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     const close = () => closeOverlay(props().overlay);
     const all = panes();
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
@@ -239,8 +378,8 @@ export default class Tabs extends View {
         // Nothing for idle or a plain terminal (status null).
         const status = mark(tab.status, t);
         return h_flex().id(`hidden-tab-${tab.id}`).h(29).px(8).gap(8).rounded(6).items_center().flex_none().border_1()
-          .border_color(i === this.menu.at ? LAVENDER + "4d" : "#00000000").when(i === this.menu.at, el => el.bg(LAVENDER + "29"))
-          .text_color(t.foreground).hover(s => s.bg("#ffffff0d")).cursor_pointer()
+          .border_color(i === this.menu.at ? lavender + "4d" : "#00000000").when(i === this.menu.at, el => el.bg(lavender + "29"))
+          .text_color(t.foreground).hover(s => s.bg(hover)).cursor_pointer()
           .on_click(() => pick(tab))
           .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
           .child(div().flex_1().min_w(0).truncate().child(name))
@@ -305,6 +444,7 @@ export default class Tabs extends View {
 
   render(cx) {
     const t = theme();
+    const lavender = LAVENDER[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     if (this.menu) return this.renderMenu(t);
     const blocked = agents().filter((a) => a.status === "blocked").length;
     if (blocked !== this.badge) {
@@ -317,6 +457,8 @@ export default class Tabs extends View {
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
+    if (space && selected) visit(nav, { space: space.id, tab: selected });
+    keepNav();
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
@@ -325,12 +467,18 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const square = (id, label, action) => button(div(), t, false).id(id).size(24).flex_none().flex().items_center().justify_center().text_color(t.muted).hover(s => s.text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    const arrow = (id, by, glyph, tip) => {
+      const on = can(nav, by, alive);
+      return button(div(), t, false).id(id).size(24).flex_none().flex().items_center().justify_center().text_size(15)
+        .text_color(on ? t.muted : t.border).when(on, el => el.cursor_pointer().hover(s => s.text_color(t.foreground))).tooltip(tip)
+        .on_mouse_down("left", stop).on_click(() => { track(`mh-tabs.${id}`, "click"); travel(by); }).child(glyph);
+    };
     const item = (c, i) => {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead, () => terminals().find((k) => k.address === lead.terminal)?.labels?.["mh.description"]?.trim());
       return h_flex().id(`tab-${c.id}`).h(26).px(10).gap(7).items_center().flex_none().rounded(10).border_1().text_size(12.5)
-        .border_color(c.active ? LAVENDER + "4d" : "#00000000").when(c.active, el => el.bg(LAVENDER + "29").font_medium())
+        .border_color(c.active ? lavender + "4d" : "#00000000").when(c.active, el => el.bg(lavender + "29").font_medium())
         // A rename or status dot on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
           this.widths.set(c.id, size.width / settings().zoom);
@@ -338,7 +486,7 @@ export default class Tabs extends View {
           this.measure(cx);
         })
         .text_color(c.active ? t.foreground : t.muted)
-        .hover(s => s.text_color(t.foreground).bg(c.active ? LAVENDER + "29" : "#ffffff0d"))
+        .hover(s => s.text_color(t.foreground).bg(c.active ? lavender + "29" : hover))
         .on_hover((on, cx) => { if (on) this.hovered = c.id; else if (this.hovered === c.id) this.hovered = null; cx.notify(); })
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
@@ -349,12 +497,12 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(12).text_color(t.muted) : image(program.icon).size(12)))
         .child(div().max_w(170).truncate().child(name))
-        .when(c.zoomed, el => el.child(h_flex().flex_none().gap(3).items_center().font_bold().text_color(LAVENDER)
+        .when(c.zoomed, el => el.child(h_flex().flex_none().gap(3).items_center().font_bold().text_color(lavender)
           .child(svg("mods/mh-pane/zoom.svg").size(11)).child(`+${c.panes - 1}`)))
         .when(Boolean(t[c.status]) && c.status !== "idle", el => el.child(div().size(7).flex_none().rounded_full().bg(t[c.status])
           .when(c.status === "working", d => d.loop("opacity", { from: 0.35, to: 1, period: 1400 }))
           .when(c.status === "blocked", d => d.loop("opacity", { from: 0.3, to: 1, period: 700 }))))
-        .when(c.active || this.hovered === c.id, el => el.child(div().id(`close-${c.id}`).text_color(LAVENDER + "b3").hover(s => s.text_color(LAVENDER)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(10))));
+        .when(c.active || this.hovered === c.id, el => el.child(div().id(`close-${c.id}`).text_color(lavender + "b3").hover(s => s.text_color(lavender)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(10))));
     };
     this.shown = shown;
     const ids = new Set(shown.map(tab => tab.id));
@@ -398,8 +546,16 @@ export default class Tabs extends View {
     };
     // Set by mh-spaces' git bar.
     const ci = CI[shared("pr.ci")];
+    const deck = shared("layout") === "mh-deck";
+    const todo = runs();
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(6).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
+      // The mouse's side buttons, over the bar only: over a terminal they go to its program.
+      .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); track("mh-tabs.back", "mouse"); travel(-1); })
+      .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); track("mh-tabs.forward", "mouse"); travel(1); })
+      .child(h_flex().flex_none().gap(3)
+        .child(arrow("back", -1, "‹", "Back to the space and tab shown before (⌃⌘,)"))
+        .child(arrow("forward", 1, "›", "Forward (⌃⌘.)")))
       .on_size_change(({ width }, cx) => { if (width !== this.rowWidth) { this.rowWidth = width; cx.notify(); } })
       .on_scroll_wheel((e, cx) => { this.wheel(e); this.measure(cx); })
       .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))
@@ -410,10 +566,28 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
-      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 512 })))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "FILES", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "CHANGES", "mods/changes/changes.svg")))
-      .child(panelButton("pr", "PR", ci ? `mods/mh-spaces/${ci[0]}.svg` : "mods/mh-spaces/circle-check.svg", ci && t[ci[1]]))
+      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 574 })))
+      .when(Boolean(shared("mh.hide")), el => el.child(chip("NAMES HIDDEN", t.ansi3).id("hide-off").cursor_pointer()
+        .tooltip("Folder, repo and branch names are faked for screen sharing. Terminal text is not hidden. Click to show names again (⌃A H).")
+        .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.hide", "click"); setShared("mh.hide", false); })))
+      .when(todo.list.length > 0 && !deck, el => el.child(button(h_flex(), t, false).id("run").h(24).flex_none().items_center().text_size(10.5).font_bold().text_color(t.muted)
+        .child(h_flex().id("run-go").h_full().pl(9).pr(todo.list.length > 1 ? 5 : 9).gap(5).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip(`Run ${todo.list[todo.at].argv.join(" ")} in a split below (⌃A R)`)
+          .on_mouse_down("left", stop).on_click(() => runNow("click"))
+          .child(div().text_color(t.ansi2).child("▶")).child(div().max_w(110).truncate().child(todo.list[todo.at].name.toUpperCase())))
+        .when(todo.list.length > 1, x => x.child(div().id("run-next").h_full().pr(8).pl(3).flex().items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip(`Next command: ${todo.list[(todo.at + 1) % todo.list.length].name}`)
+          .on_mouse_down("left", stop).on_click((_e, cx) => { track("mh-tabs.run-next", "click"); picked[todo.space] = (todo.at + 1) % todo.list.length; cx.notify(); })
+          .child("▾")))))
+      .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
+        .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
+        .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")
+        .on_mouse_down("left", stop).on_click(() => { track("mh-tabs.layout", "click"); toggleDeck(); })
+        .child(svg("mods/workspace-chrome/layers.svg").size(13)).child("DECK"))
+      // The deck layout has no side panel.
+      .when(Boolean(panel) && enabled.includes("files"), el => el.child(panelButton("files", "FILES", "mods/files/file.svg")))
+      .when(Boolean(panel) && enabled.includes("changes"), el => el.child(panelButton("changes", "CHANGES", "mods/changes/changes.svg")))
+      .when(Boolean(panel), el => el.child(panelButton("pr", "PR", ci ? `mods/mh-spaces/${ci[0]}.svg` : "mods/mh-spaces/circle-check.svg", ci && t[ci[1]])))
       .when(w?.buttons, el => el.child(square("minimize", w.platform === "windows" ? svg("mods/mh-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(square("maximize", w.platform === "windows" ? svg(`mods/mh-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(square("close-window", w.platform === "windows" ? svg("mods/mh-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

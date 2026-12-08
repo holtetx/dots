@@ -22,7 +22,9 @@ state = {k: shared[k] for k in ("space.colors", "space-folders.folded", "mh-boar
 open(sys.argv[2], "w").write(json.dumps(state, indent=2) + "\n")
 EOF
 for f in keys.json mh-settings.json mh-state.json CLAUDE.md AGENTS.local.md; do ln -sfn "$main/$f" "$dir/$f"; done
-ln -sfn "$main/layouts/mh.json" "$dir/layouts/mh.json"
+for l in mh.json mh-deck.json mh-deck.svg mh-glass.json; do ln -sfn "$main/layouts/$l" "$dir/layouts/$l"; done
+mkdir -p "$dir/themes"
+for t in "$main"/themes/pixel-hq*.json; do ln -sfn "$t" "$dir/themes/$(basename "$t")"; done
 for m in "$main"/mods/mh-*; do ln -sfn "$m" "$dir/mods/$(basename "$m")"; done
 
 python3 - "$main/settings.json" "$dir/settings.json" <<'EOF'

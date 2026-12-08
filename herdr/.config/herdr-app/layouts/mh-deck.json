@@ -1,0 +1,151 @@
+{
+  "id": "root",
+  "title": "Deck",
+  "preview": "layouts/mh-deck.svg",
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "spaces",
+          "type": "block",
+          "content": {
+            "mod": "mh-spaces"
+          }
+        },
+        {
+          "id": "footer",
+          "type": "block",
+          "content": {
+            "mod": "mh-footer"
+          },
+          "size": {
+            "px": 26
+          }
+        }
+      ],
+      "size": {
+        "px": 44
+      },
+      "min": 44,
+      "max": 480,
+      "background": "chrome",
+      "resizable": false,
+      "radius": 12,
+      "border": {
+        "width": 1,
+        "color": "border"
+      }
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "mh-tabs"
+          },
+          "size": {
+            "px": 32
+          },
+          "window_drag": true,
+          "background": "chrome",
+          "radius": 12,
+          "border": {
+            "width": 1,
+            "color": "border"
+          }
+        },
+        {
+          "id": "deck-body",
+          "type": "column",
+          "gap": 8,
+          "children": [
+            {
+              "id": "deck",
+              "type": "block",
+              "content": {
+                "mod": "mh-deck"
+              },
+              "size": {
+                "px": 232
+              },
+              "min": 96,
+              "max": 520,
+              "background": "chrome",
+              "radius": 12,
+              "border": {
+                "width": 1,
+                "color": "border"
+              }
+            },
+            {
+              "id": "agent",
+              "type": "block",
+              "content": {
+                "agent": "focused"
+              },
+              "background": "background",
+              "radius": 12,
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "focus": {
+                "border": {
+                  "width": 1,
+                  "color": "accent"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "git",
+          "type": "block",
+          "content": {
+            "mod": "mh-spaces",
+            "props": {
+              "bar": true
+            }
+          },
+          "size": {
+            "px": 26
+          },
+          "background": "chrome",
+          "radius": 12,
+          "border": {
+            "width": 1,
+            "color": "border"
+          }
+        }
+      ],
+      "resizable": false,
+      "gap": 8
+    }
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    16,
+    14
+  ],
+  "titlebar": "none",
+  "traffic_lights": [
+    -100,
+    -100
+  ],
+  "terminal_menu": "mh-menu",
+  "toast": "mh-toast",
+  "theme": {
+    "light": "pixel-hq-light",
+    "dark": "pixel-hq"
+  },
+  "font": "JetBrains Mono",
+  "ui_font": "JetBrains Mono",
+  "padding": 8,
+  "gap": 8
+}

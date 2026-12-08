@@ -530,7 +530,8 @@ function counts(url, view, t, comments) {
       .when(yours.length > 0, (el) => el.tooltip(yours.join(" · ")).child(div().size(6).rounded_full().bg(CLAUDE))));
 }
 
-export const pick = (c, dark) => c[dark ? 1 : 0];
+import { pick } from "./colors.js";
+export { pick };
 
 const stateIcon = (it, dark, t, size = 13) => {
   const s = GH[it.state];
