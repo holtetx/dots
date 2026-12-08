@@ -1066,12 +1066,28 @@ export default class Spaces extends View {
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
-    const rows = (members, shut) => {
-      const shown = members.filter((r) => !shut || r.w.active);
-      for (const r of members) {
-        r.last = r === shown.at(-1);
+    // Idle sessions fold into one "N idle" line under the ones that are doing something: only where there
+    // are both (a folder of only idle sessions stays a plain list), and never the shown or an unread space.
+    const unread = new Set((shared("mh.unread") ?? []).map((e) => e.space));
+    const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
+    const calm = (r) => !r.w.active && !unread.has(r.w.id) && !busy(r);
+    const idleOpen = new Set(shared("spaces.idle-open") ?? []);
+    const rows = (members, shut, key) => {
+      const idle = shut || collapsed ? [] : members.filter(calm);
+      const fold = idle.length >= 2 && idle.length < members.length;
+      const open = fold && idleOpen.has(key);
+      const sequence = fold ? [...members.filter((r) => !idle.includes(r)), ...idle] : members;
+      const shown = sequence.filter((r) => (!shut || r.w.active) && (!fold || open || !idle.includes(r)));
+      for (const r of sequence) {
+        r.last = r === shown.at(-1) && !(fold && !open);
         listed.push(r.w.id);
-        if (shut && !r.w.active) {
+        if (fold && r === idle[0]) {
+          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle`, open, { metro: this.filed || r.ssh, track: r.track ?? t.raised, last: !open, indent }, t, () => {
+            track("mh-spaces.sidebar.idle-fold", "click");
+            setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
+          }));
+        }
+        if ((shut && !r.w.active) || (fold && !open && idle.includes(r))) {
           hidden.add(r.w.id);
           continue;
         }
@@ -1085,19 +1101,22 @@ export default class Spaces extends View {
       const branch = checkoutBranch(members);
       const color = f.color ? (markOf(f.color, darkOf(t)) ?? t[f.color]) : t.dim;
       const track = soften(color, t.chrome);
-      for (const r of members) Object.assign(r, { folderBranch: branch, line: color, track });
+      // The checkout's branch belongs to the sessions that are using it: on their rows while any is busy,
+      // under the folder's name only when none is.
+      const tied = members.some(busy);
+      for (const r of members) Object.assign(r, { folderBranch: tied && busy(r) ? null : branch, line: color, track });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      if (!collapsed && branch && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, track, t));
-      rows(members, folded.has(f.id));
+      if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, track, t));
+      rows(members, folded.has(f.id), f.id);
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
     if (this.filed && (tree.other.length || dragging)) {
       out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
-      rows(tree.other, folded.has("other"));
-    } else rows(tree.other, false);
+      rows(tree.other, folded.has("other"), "other");
+    } else rows(tree.other, false, "other");
     if (tree.ssh.length) {
       out.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
-      rows(tree.ssh, folded.has("ssh"));
+      rows(tree.ssh, folded.has("ssh"), "ssh");
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
@@ -1476,11 +1495,31 @@ export default class Spaces extends View {
         .child(div().min_w(0).truncate().child(branch)));
   }
 
+  // A small line that folds what is under it: "6 idle", "+3 more".
+  foldLine(id, text, open, { metro, track, last, indent }, t, toggle) {
+    return h_flex().id(`fold-${id}`).relative().h(22).flex_none().pl((metro ? 27 : 8) + indent).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+      .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.muted))
+      .on_click(toggle)
+      .when(metro && !last, (el) => el.child(div().absolute().left(13).top(-4).bottom(-4).w(2).bg(track)))
+      .when(metro && last, (el) => el.child(div().absolute().left(13).top(-4).h(15).w(2).bg(track)))
+      .child(chevron(!open, null, t))
+      .child(text);
+  }
+
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
+  // Three at most, then "+N more": a busy session must not push the list off the screen.
   runningRows(r, t) {
     const { w, metro, indent } = r;
     const items = (this.agentsOf.get(w.id) ?? []).flatMap((a) => (this.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
-    return items.map((it, i) => {
+    const more = items.length > 4;
+    const open = more && this.runOpen?.has(w.id);
+    const line = !more ? [] : [this.foldLine(`running-${w.id}`, open ? "fewer" : `+${items.length - 3} more`, open, r, t, (_e, cx) => {
+      track("mh-spaces.sidebar.running-fold", "click");
+      this.runOpen ??= new Set();
+      open ? this.runOpen.delete(w.id) : this.runOpen.add(w.id);
+      cx.notify();
+    })];
+    return [...(more && !open ? items.slice(0, 3) : items).map((it, i) => {
       const sub = this.subs.get(it.file);
       // Claude Code's own name for a worktree it made says nothing: shown once the agent has named its branch.
       const branch = sub?.branch && !sub.branch.startsWith("worktree-agent-") ? alias(sub.branch, this.hide) : null;
@@ -1506,7 +1545,7 @@ export default class Spaces extends View {
       .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
         .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
       .child(spinner(12).text_color(t.working));
-    });
+    }), ...line];
   }
 
   // One peek per file: a second click shows it again. The file path is local to its machine.
