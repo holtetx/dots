@@ -5,7 +5,7 @@ import { track } from "./stats.js";
 import { watchUsage, closedByKey } from "./usage.js";
 import { find } from "./usage-data.js";
 import { can, empty, go, visit } from "./nav.js";
-import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
+import { spaces, panes, agents, terminals, run, openOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, exec, hc, home, notify, setBadge, machines, props, closeOverlay } from "herdr";
 
 const CI = { failed: ["circle-x", "ansi1"], running: ["circle-dashed", "ansi3"], passed: ["circle-check", "ansi2"] };
 
@@ -123,6 +123,36 @@ function travel(by) {
   run("tab.select", { id: to.tab });
 }
 
+// The quick terminal: one shell per window, shown over the layout and hidden again by the same
+// key. It has no herdr.space label, so it is in no space, tab or sidebar; --keep and the label
+// mh.quick let the next press, and the next start, find it again.
+async function quick(cx) {
+  const open = shared("quick.overlay");
+  if (open) {
+    closeOverlay(open);
+    setShared("quick.overlay", null);
+    const from = shared("quick.from");
+    if (from && panes().some((p) => p.pane === from)) run("pane.focus", { pane: from });
+    return;
+  }
+  let terminal = terminals().find((k) => k.state === "live" && k.labels?.["mh.quick"] && !k.address.includes("/"))?.address;
+  if (!terminal) {
+    const space = spaces().find((s) => s.active);
+    const folder = (!space?.machine && (focused()?.cwd || space?.folder)) || home();
+    const r = await hc(["run", "--json", "--bg", "--keep", "--no-parent", "--no-notify", "--cwd", folder, "--label", "mh.quick=1"]);
+    terminal = r.code === 0 ? JSON.parse(r.stdout).address : null;
+    if (!terminal) throw new Error((r.stderr || r.stdout || "hc run failed").trim());
+    for (let waited = 0; waited < 3000 && !terminals().some((k) => k.address === terminal); waited += 25) await new Promise((done) => cx.timer.after(25, done));
+  }
+  setShared("quick.from", focused()?.pane ?? null);
+  openOverlay({ kind: "window", key: "quick", keep: true, width: 0.7, height: 0.5, layout: { type: "column", children: [
+    { type: "block", size: { px: 28 }, content: { mod: "mh-quick", props: { terminal } } },
+    { type: "block", content: { terminal } },
+  ] } });
+  // A window does not take the keyboard when it opens, and pane.focus {terminal} knows only
+  // panes and layout blocks ("no such pane"): a click in it does.
+}
+
 function unreadNext() {
   const shown = spaces().find((s) => s.active)?.id;
   const next = (shared("mh.unread") ?? []).find((e) => e.space !== shown);
@@ -154,9 +184,14 @@ export default class Tabs extends View {
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     watchUsage(cx);
     // Keys (keys.json "mh-tabs.<command>"); copy-mode and fingers act on the focused terminal through mh-copy.
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
+        if (command === "quick") {
+          track("mh-tabs.quick", "key");
+          await quick(cx).catch((e) => notify({ title: "Couldn't open the quick terminal", body: String(e?.message ?? e), level: "error" }));
+          continue;
+        }
         // back-mouse, forward-mouse: a side button pressed over the sidebar (mh-spaces).
         const move = command.match(/^(back|forward)(-mouse)?$/);
         track(`mh-tabs.${move?.[1] ?? command}`, move?.[2] ? "mouse" : "key");
@@ -461,7 +496,7 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
-      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(square("tab-new", "+", () => openOverlay({ mod: "mh-new-menu", kind: "popup", width: 250, height: 543 })))
       .child(button(h_flex(), t, deck).id("deck-toggle").h(24).px(9).gap(5).flex_none().items_center()
         .text_size(10.5).font_bold().text_color(deck ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
         .tooltip(deck ? "Back to the main layout (⌘⇧L)" : "Deck: every agent as a card, by status (⌘⇧L)")

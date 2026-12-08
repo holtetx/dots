@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Quick terminal",
+  "palette": [{ "title": "Quick terminal", "command": "mh-tabs.quick", "words": "shell drop down scratch" }]
+}
