@@ -1,5 +1,5 @@
 // The sidebar's inbox and agents list.
-// NEEDS YOU: pinned above the folder list, a card per agent that waits on you (needsYou()).
+// UNREAD: pinned above the folder list, a card per agent that waits on you (needsYou()).
 // AGENTS: the header's switch swaps the folder list for every agent by status, the deck's columns
 // as a list; next/previous agent then follow that order.
 
@@ -71,8 +71,8 @@ export function inboxSection(view, t, collapsed) {
   if (!list.length) return null;
   const now = Date.now();
   return v_flex().flex_none().mx(8).mb(6).pb(8).gap(5).border_b_1().border_color(t.border)
-    .child(h_flex().h(24).px(8).gap(7).items_center().text_size(11).font_semibold().text_color(t.blocked)
-      .child("NEEDS YOU").child(chip(String(list.length), t.blocked)))
+    .child(h_flex().h(24).px(8).gap(7).items_center().text_size(11).font_semibold().text_color(t.muted)
+      .child("UNREAD").child(chip(String(list.length), t.accent)))
     .child(v_flex().gap(5).max_h(260).overflow_y_scrollbar()
       .children(list.map((a) => card(view, a, t, `inbox-${a.address}`, "inbox", now, shownPane))));
 }

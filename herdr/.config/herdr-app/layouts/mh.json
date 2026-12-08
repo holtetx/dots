@@ -18,17 +18,6 @@
           }
         },
         {
-          "id": "pets",
-          "type": "block",
-          "content": {
-            "mod": "mh-pets"
-          },
-          "size": {
-            "px": 56
-          },
-          "hidden": true
-        },
-        {
           "id": "footer",
           "type": "block",
           "content": {
@@ -258,19 +247,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "pets": {
-      "kind": "switch",
-      "label": "Pets",
-      "description": "A strip of small animals at the foot of the sidebar, one per agent: asleep when idle, on a cushion in its status colour.",
-      "default": false,
-      "set": {
-        "on": {
-          "pets": {
-            "hidden": false
           }
         }
       }
