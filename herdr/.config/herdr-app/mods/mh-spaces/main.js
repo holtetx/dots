@@ -22,6 +22,7 @@ import { barInit, barRender } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
+import { metaOf, metaPath } from "./subagents.js";
 import { BLUE, CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
@@ -213,6 +214,8 @@ export default class Spaces extends View {
     this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
+    this.subs = new Map(); // a running subagent's transcript -> { name, worktree, branch } (this computer)
+    cx.timer.every(4000, (cx) => window()?.visible !== false && this.refreshSubs(cx));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => window()?.visible !== false && this.refreshMachines(cx));
     // Since mh-spaces is focusable, Herdr gives its commands only to a copy with the keyboard: keys go to mh-tabs, which hands them on.
@@ -884,6 +887,37 @@ export default class Spaces extends View {
   }
 
   // Port chips: what listens under each local terminal (ports.js), by space.
+  // Subagents: their own description (the hook's can be another agent's) and their worktree's branch.
+  // The meta file is read once; the branch again each time, since an agent names it after it starts.
+  refreshSubs(cx) {
+    const files = new Set([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
+      .flatMap(([, list]) => list.filter((it) => it.kind === "agent" && metaPath(it.file)).map((it) => it.file)));
+    for (const file of this.subs.keys()) if (!files.has(file)) this.subs.delete(file);
+    if (!files.size || this.subbing) return;
+    this.subbing = true;
+    cx.spawn(async (cx) => {
+      try {
+        let changed = false;
+        await Promise.all([...files].map(async (file) => {
+          let sub = this.subs.get(file);
+          if (!sub) {
+            const text = await readTextFile(metaPath(file)).catch(() => null);
+            if (text === null) return;
+            this.subs.set(file, sub = { ...metaOf(text), branch: null });
+            changed = true;
+          }
+          if (!sub.worktree) return;
+          const r = await exec("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: sub.worktree, timeout: 3000 }).catch(() => null);
+          const branch = r?.stdout?.trim() || null;
+          if (branch !== sub.branch) { sub.branch = branch; changed = true; }
+        }));
+        if (changed) cx.notify();
+      } finally {
+        this.subbing = false;
+      }
+    });
+  }
+
   refreshPorts(cx) {
     if (checking() || this.porting) return;
     this.porting = true;
@@ -1446,7 +1480,11 @@ export default class Spaces extends View {
   runningRows(r, t) {
     const { w, metro, indent } = r;
     const items = (this.agentsOf.get(w.id) ?? []).flatMap((a) => (this.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
-    return items.map((it, i) => h_flex()
+    return items.map((it, i) => {
+      const sub = this.subs.get(it.file);
+      // Claude Code's own name for a worktree it made says nothing: shown once the agent has named its branch.
+      const branch = sub?.branch && !sub.branch.startsWith("worktree-agent-") ? alias(sub.branch, this.hide) : null;
+      return h_flex()
       .id(`space-running-${w.id}-${i}`)
       .relative()
       // The title's left edge: the row's padding, plus the icon and its gap when shown.
@@ -1459,13 +1497,16 @@ export default class Spaces extends View {
       .rounded(6)
       .text_size(11.5)
       .hover((s) => s.bg(t.hover))
-      .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})`)
+      .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
       .on_click((_e, cx) => this.follow(w, it, cx))
       // The metro track runs on past them to the next station; after the last station it has ended.
       .when(metro && !r.last, (el) => el.child(div().absolute().left(13).top(-4).bottom(-4).w(2).bg(r.track)))
       .child(div().flex_none().w(10).text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(it.name))
-      .child(spinner(12).text_color(t.working)));
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
+      .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
+        .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
+      .child(spinner(12).text_color(t.working));
+    });
   }
 
   // One peek per file: a second click shows it again. The file path is local to its machine.

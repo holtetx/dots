@@ -40,6 +40,12 @@ function review(it, t) {
   return ["needs review", p(YELLOW)];
 }
 
+// A subagent's branch, once it has named it (Claude Code's own worktree-agent-… says nothing).
+const subBranch = (view, it) => {
+  const b = view.subs?.get(it.file)?.branch;
+  return b && !b.startsWith("worktree-agent-") ? alias(b, view.hide) : null;
+};
+
 const head = (t, text) => div().pt(4).text_size(10).font_semibold().text_color(t.dim).child(text);
 
 // r: the row (main.js); g: the git it shows.
@@ -89,7 +95,7 @@ export function spaceCard(view, r, g, t) {
     })))
     .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).map((it) => h_flex().gap(6).min_w(0)
       .child(div().w(12).flex_none().text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
-      .child(div().flex_1().min_w(0).truncate().child(it.name))
-      .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().text_color(t.dim).child(it.detail))))))
+      .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(it.file)?.name ?? it.name))
+      .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(subBranch(view, it) ?? it.detail))))))
     .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => chip(`:${p}`, t.accent)))));
 }
