@@ -9,7 +9,7 @@ import { track, trackKey, trackSubmit } from "./stats.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 // Catppuccin [Latte, Mocha] pairs, as in mh-spaces/jira.js.
-const GREEN = ["#40a02b", "#a6e3a1"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"], BLUE = ["#1e66f5", "#89b4fa"];
+import { GREEN, PURPLE, GRAY, BLUE } from "./colors.js";
 const GH = {
   open: { icon: "mods/mh-spaces/git-pull-request.svg", color: GREEN, label: "Open" },
   draft: { icon: "mods/mh-spaces/git-pull-request-draft.svg", color: GRAY, label: "Draft" },

@@ -11,16 +11,8 @@ import { telling } from "./title.js";
 import { age, columns, folderOf, prOf } from "./deck.js";
 import { alias } from "./alias.js";
 
-// Same as MARK in mh-spaces/folders.js (mods can't import each other).
-const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
-// The folder colours are pastels for the dark theme: on a light one, the same hue darker.
-const markOf = (name, dark) => {
-  const c = MARK[name];
-  if (!c || dark) return c;
-  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, "0")).join("");
-};
 // GitHub states and CI as in mh-spaces/github.js: Catppuccin [Latte, Mocha].
-const RED = ["#d20f39", "#f38ba8"], GREEN = ["#40a02b", "#a6e3a1"], YELLOW = ["#df8e1d", "#f9e2af"], PURPLE = ["#8839ef", "#cba6f7"], GRAY = ["#7c7f93", "#9399b2"];
+import { RED, GREEN, YELLOW, PURPLE, GRAY, fillOf } from "./colors.js";
 const PR = {
   open: ["git-pull-request", GREEN], draft: ["git-pull-request-draft", GRAY], queued: ["git-pull-request", YELLOW],
   merged: ["git-merge", PURPLE], closed: ["git-pull-request-closed", RED],
@@ -59,7 +51,7 @@ export default class Deck extends View {
     const spaceName = alias(a.space_name, x.hide);
     const folder = s && folderOf(x.folders, s, [s.folder, x.gitSpaces[a.space]?.top]);
     const named = folder?.color ?? x.colors[a.space] ?? "ansi6";
-    const color = named.startsWith("#") ? named : (markOf(named, darkOf(t)) ?? t[named] ?? t.dim);
+    const color = fillOf(named, t, darkOf(t)) ?? t.dim;
     const title = x.titles.get(a.address) || telling(a) || a.program?.name || a.address;
     const it = prOf(x.gh.shown?.direct?.[a.address], x.gh.items);
     const busy = a.status !== "idle";

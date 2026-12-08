@@ -23,6 +23,7 @@ import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
 import { metaOf, metaPath } from "./subagents.js";
+import { fillOf } from "./colors.js";
 import { BLUE, CLAUDE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
@@ -1339,7 +1340,7 @@ export default class Spaces extends View {
     const on = w.active;
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (markOf(color, darkOf(t)) ?? t[color]);
+    const fill = fillOf(color, t, darkOf(t));
     const label = this.label(w);
     // On the metro line the station shows the status; only working keeps its spinner there, for the motion.
     const sign = metro && w.status !== "working" ? null : mark(w.status, t, 14);

@@ -1,3 +1,4 @@
+import { LAVENDER } from "./colors.js";
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { button, chip, darkOf, mark } from "./pixel.js";
@@ -193,7 +194,6 @@ function unreadNext() {
 }
 
 // Catppuccin lavender: [Latte, Mocha].
-const LAVENDERS = ["#7287fd", "#b4befe"];
 const HOVERS = ["#0000000d", "#ffffff0d"];
 // The tab row's gap, counted in hidden().
 const GAP = 6;
@@ -353,7 +353,7 @@ export default class Tabs extends View {
 
   // The popup: the hidden tabs of one side, up/down and enter or a click.
   renderMenu(t) {
-    const lavender = LAVENDERS[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
+    const lavender = LAVENDER[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     const close = () => closeOverlay(props().overlay);
     const all = panes();
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
@@ -444,7 +444,7 @@ export default class Tabs extends View {
 
   render(cx) {
     const t = theme();
-    const lavender = LAVENDERS[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
+    const lavender = LAVENDER[darkOf(t) ? 1 : 0], hover = HOVERS[darkOf(t) ? 1 : 0];
     if (this.menu) return this.renderMenu(t);
     const blocked = agents().filter((a) => a.status === "blocked").length;
     if (blocked !== this.badge) {

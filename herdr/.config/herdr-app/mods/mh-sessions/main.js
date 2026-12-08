@@ -1,5 +1,6 @@
 // Claude Code sessions: the session search (mod.open) and the tasks list ({ tasks: true }, tasks.js).
 
+import { fillOf } from "./colors.js";
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { agents, spaces, panes, theme, shared, setShared, props, run, exec, hc, home, appHome, readTextFile, closeOverlay } from "herdr";
@@ -11,16 +12,9 @@ import { taskInit, taskRender } from "./tasks.js";
 const LIST = 440;
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 // Space avatar colors, as the mh-spaces sidebar draws them.
-const MARK = { ansi6: "#6fc7bd", ansi3: "#8fa3f0", ansi4: "#7aa7e8", ansi5: "#b394f0", ansi2: "#8fcf94", ansi1: "#e49ac8", yellow: "#e6c98a", peach: "#eaa37f", red: "#e3889a", sky: "#7cc4e0", sand: "#c9b28f", slate: "#9aa5c4" };
-// The folder colours are pastels for the dark theme: on a light one, the same hue darker.
-const markOf = (name, dark) => {
-  const c = MARK[name];
-  if (!c || dark) return c;
-  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.66).toString(16).padStart(2, "0")).join("");
-};
 
 const avatar = (color, title, t) => {
-  const fill = color.startsWith("#") ? color : (markOf(color, darkOf(t)) ?? t[color]);
+  const fill = fillOf(color, t, darkOf(t));
   return h_flex().size(14).rounded(4).bg(fill).items_center().justify_center().text_size(8.5).font_bold().text_color(ink(fill)).child([...title][0]?.toUpperCase() ?? "?");
 };
 

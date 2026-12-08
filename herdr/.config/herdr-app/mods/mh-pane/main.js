@@ -1,5 +1,6 @@
 // A pane's header, cloned from Herdr's pane mod. The session chip shows only in a split: the tab already shows it.
 
+import { LAVENDER, pick } from "./colors.js";
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { chip, mark, WORDS, darkOf } from "./pixel.js";
@@ -119,7 +120,7 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(200).font_semibold().text_color(t.foreground).child(name))
-      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, background ? t.foreground : darkOf(t) ? "#b4befe" : "#7287fd").max_w(360).truncate())))
+      .when(Boolean(session), (el) => el.child(div().min_w(0).flex_shrink(1).child(chip(session, background ? t.foreground : pick(LAVENDER, darkOf(t))).max_w(360).truncate())))
       .child(div().id(`ph-where-${pane}`).flex_1().min_w(0).truncate().text_color(t.dim).tooltip([aliasPath(folder(p.cwd), hide), alias(p.branch, hide)].filter(Boolean).join(" · "))
         .child(aliasPath(folder(p.cwd), hide)))
       .when(this.hovered, el => el
