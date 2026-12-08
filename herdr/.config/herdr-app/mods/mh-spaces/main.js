@@ -112,6 +112,9 @@ const rootOf = (g) => {
 // When an agent in the space last changed state (0: not since Herdr started).
 const activity = (w) => Math.max(0, ...w.tabs.map((t) => t.changed_at ?? 0));
 const URGENT = { blocked: 3, done: 2, working: 1 };
+// A row under a folder, the Other or the SSH header sits this far in. No track line and no stops on it
+// (removed 2026-12-08: the owner found them space-wasting); the status mark is at the row's right.
+const NEST = 14;
 const parsedRunning = (text) => {
   try {
     const list = JSON.parse(text);
@@ -129,12 +132,6 @@ const checkoutBranch = (rows) => {
   return Object.keys(n).sort((a, b) => n[b] - n[a])[0] ?? null;
 };
 
-// A line color softened toward the sidebar's; solid, so the overlapping track pieces show no seams.
-const soften = (c, base) => {
-  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [a, b] = [rgb(c), rgb(base)];
-  return "#" + a.map((x, i) => Math.round(x * 0.55 + b[i] * 0.45).toString(16).padStart(2, "0")).join("");
-};
 
 // The agent a row goes by: its most urgent one.
 const leadOf = (mine) => mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
@@ -1062,7 +1059,7 @@ export default class Spaces extends View {
     const hidden = new Set();
     const indent = pref("icon") !== "hidden" ? 27 : 0;
     const draw = (r) => {
-      Object.assign(r, { metro: this.filed || r.ssh, indent, track: r.track ?? t.raised });
+      Object.assign(r, { metro: this.filed || r.ssh, indent });
       return collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.runningRows(r, t)];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
@@ -1078,12 +1075,10 @@ export default class Spaces extends View {
       const fold = idle.length >= 2 && idle.length < members.length;
       const open = fold && idleOpen.has(key);
       const sequence = fold ? [...members.filter((r) => !idle.includes(r)), ...idle] : members;
-      const shown = sequence.filter((r) => (!shut || r.w.active) && (!fold || open || !idle.includes(r)));
       for (const r of sequence) {
-        r.last = r === shown.at(-1) && !(fold && !open);
         listed.push(r.w.id);
         if (fold && r === idle[0]) {
-          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, { metro: this.filed || r.ssh, track: r.track ?? t.raised, last: !open, indent }, t, () => {
+          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, { metro: this.filed || r.ssh, indent }, t, () => {
             track("mh-spaces.sidebar.idle-fold", "click");
             setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
           }, true));
@@ -1101,13 +1096,12 @@ export default class Spaces extends View {
       const members = tree.inside.get(f.id);
       const branch = checkoutBranch(members);
       const color = f.color ? (markOf(f.color, darkOf(t)) ?? t[f.color]) : t.dim;
-      const track = soften(color, t.chrome);
       // The checkout's branch belongs to the sessions that are using it: on their rows while any is busy,
       // under the folder's name only when none is.
       const tied = members.some(busy);
-      for (const r of members) Object.assign(r, { folderBranch: tied && busy(r) ? null : branch, line: color, track });
+      for (const r of members) Object.assign(r, { folderBranch: tied && busy(r) ? null : branch, line: color });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, track, t));
+      if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, t));
       rows(members, folded.has(f.id), f.id);
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
@@ -1342,8 +1336,7 @@ export default class Spaces extends View {
     const color = colors[w.id] ?? "ansi6";
     const fill = fillOf(color, t, darkOf(t));
     const label = this.label(w);
-    // On the metro line the station shows the status; only working keeps its spinner there, for the motion.
-    const sign = metro && w.status !== "working" ? null : mark(w.status, t, 14);
+    const sign = mark(w.status, t, 14);
     const mine = this.agentsOf.get(w.id) ?? [];
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
@@ -1369,7 +1362,7 @@ export default class Spaces extends View {
       .id(`space-${w.id}`)
       .on_hover((over, cx) => { if (over) loadPrompts(this, w, cx); this.cardHover(w.id, over, cx); })
       // Under a header, the title lines up with the folder's name (8 + 12 icon + 7 gap).
-      .pl(metro ? 27 : 8)
+      .pl(metro ? NEST : 8)
       .pr(8)
       .h(height)
       .flex_none()
@@ -1435,13 +1428,6 @@ export default class Spaces extends View {
           .when(w.tabs.length > 1, (el) => el.child(this.tabDots(w, t)))
           .when(Boolean(sign), (el) => el.child(sign)),
       )
-      .when(metro, (el) => el
-        .child(div().absolute().left(13).top(-8).bottom(r.last ? height - 15 : -8).w(2).bg(r.track))
-        .child(h_flex().absolute().left(9).top(10).size(10).items_center().justify_center().rounded(3).border_2().border_color(r.line ?? t.input)
-          .bg(w.status && w.status !== "idle" ? t[w.status] : t.chrome)
-          .when(on, (d) => d.child(div().size(4).rounded(1).bg(t.foreground)))
-          .when(w.status === "working", (d) => d.loop("opacity", { from: 0.5, to: 1, period: 1400 }))
-          .when(w.status === "blocked", (d) => d.loop("opacity", { from: 0.3, to: 1, period: 700 }))))
       .when(Boolean(recap), (el) => el.child(div().pl(indent).h(15).flex_none().min_w(0).truncate().text_size(11).text_color(lead.status === "blocked" ? t.muted : t.dim).child(recap)))
       .when(line, (el) => el.child(h_flex().min_w(0).gap(5).items_center().pl(indent).text_size(11).text_color(t.dim)
         .children([
@@ -1486,28 +1472,24 @@ export default class Spaces extends View {
     cx.spawn(async () => { await cx.sleep(400); if (on.has(key)) show(id); });
   }
 
-  // The folder checkout's branch on a faint tint of the folder's color, on the metro line between its name and its spaces.
-  branchLine(id, branch, color, track, t) {
+  // The folder checkout's branch on a faint tint of the folder's color, between its name and its spaces.
+  branchLine(id, branch, color, t) {
     branch = alias(branch, this.hide);
-    return h_flex().id(`folder-branch-${id}`).relative().h(24).flex_none().pl(27).pr(8).items_center().tooltip(branch)
-      .child(div().absolute().left(13).top(2).bottom(0).w(2).bg(track))
+    return h_flex().id(`folder-branch-${id}`).relative().h(24).flex_none().pl(NEST).pr(8).items_center().tooltip(branch)
       .child(h_flex().min_w(0).h(18).px(6).gap(4).items_center().rounded(6).bg(color.slice(0, 7) + "14").text_size(10.5).text_color(t.muted)
         .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none().text_color(color))
         .child(div().min_w(0).truncate().child(branch)));
   }
 
   // A small line that folds what is under it: "+3 more" under a session's own lines, and (station) "6 idle"
-  // for a folder's idle sessions. That one is a stop of its own on the track, level with the session titles
+  // for a folder's idle sessions. That one is a line of its own, level with the session titles
   // and set apart, so it does not read as part of the session above it.
-  foldLine(id, text, open, { metro, track, last, indent }, t, toggle, station = false) {
-    return h_flex().id(`fold-${id}`).relative().h(station ? 26 : 22).flex_none().pl((metro ? 27 : 8) + (station ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+  foldLine(id, text, open, { metro, indent }, t, toggle, station = false) {
+    return h_flex().id(`fold-${id}`).relative().h(station ? 26 : 22).flex_none().pl((metro ? NEST : 8) + (station ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
       .when(station, (el) => el.mt(6).text_size(12).text_color(t.muted))
       .when(!station, (el) => el.text_size(11).text_color(t.dim))
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(toggle)
-      .when(metro && !last, (el) => el.child(div().absolute().left(13).top(station ? -10 : -4).bottom(-4).w(2).bg(track)))
-      .when(metro && last, (el) => el.child(div().absolute().left(13).top(station ? -10 : -4).h(station ? 23 : 15).w(2).bg(track)))
-      .when(metro && station, (el) => el.child(div().absolute().left(10).top(9).size(8).rounded(4).bg(t.chrome).border_2().border_color(track)))
       .child(text)
       .child(chevron(!open, null, t));
   }
@@ -1533,7 +1515,7 @@ export default class Spaces extends View {
       .id(`space-running-${w.id}-${i}`)
       .relative()
       // The title's left edge: the row's padding, plus the icon and its gap when shown.
-      .pl((metro ? 27 : 8) + indent)
+      .pl((metro ? NEST : 8) + indent)
       .pr(8)
       .h(22)
       .flex_none()
@@ -1544,8 +1526,6 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
       .on_click((_e, cx) => this.follow(w, it, cx))
-      // The metro track runs on past them to the next station; after the last station it has ended.
-      .when(metro && !r.last, (el) => el.child(div().absolute().left(13).top(-4).bottom(-4).w(2).bg(r.track)))
       .child(div().flex_none().w(10).text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
       .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
