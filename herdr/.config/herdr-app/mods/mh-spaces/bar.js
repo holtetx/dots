@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, exec, focused, nextCommand, run, setShared, shared, theme, window as appWindow } from "herdr";
 import { WORDS } from "./pixel.js";
-import { FINAL, badge, branchPr, prsOf, spacePr } from "./github.js";
+import { FINAL, badge, isPr, prsOf, spacePr } from "./github.js";
 import { track } from "./stats.js";
 
 // shortcut: polls the shown repo every 5 s instead of watching its files; switch to watchFolder if it lags.
@@ -20,11 +20,29 @@ const stat = (rows, untracked = 0) => {
 };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+// The bar follows the focused terminal, not the space: a space can hold tabs in other
+// worktrees (claude --worktree, a cd). The sidebar copy looks up each terminal's place and its
+// git (shared("git.places")); with a mod pane focused, or no terminal place, the space's git.
+// A place not looked at yet keeps what the bar showed in that space, else the space's git.
+function shownGit(view, f) {
+  const at = shared("git.places");
+  const key = f?.terminal && at?.terms?.[f.terminal];
+  const space = shared("git.spaces")?.[f?.space];
+  if (!key) return space;
+  if (key in (at.places ?? {})) {
+    view.last = { space: f.space, g: at.places[key] };
+    return at.places[key];
+  }
+  return view.last?.space === f.space ? view.last.g : space;
+}
+
 // The branch's PR says what it was made from, so a stacked branch compares with its parent.
-function prBase(id, g) {
-  if (g.base) return `origin/${g.base}`;
-  const it = branchPr(id, g, shared("github") ?? {});
-  return it ? `origin/${it.base}` : null;
+// The sidebar's lookup by branch, else a PR on that branch linked by hand or by a transcript.
+function prBase(g, f) {
+  const gh = shared("github") ?? {};
+  const linked = prsHere(f, gh).map((u) => gh.items?.[u]).find((it) => it?.branch === g.branch && it.base && it.repo?.toLowerCase() === g.gh?.toLowerCase());
+  const base = g.base ?? linked?.base;
+  return base ? `origin/${base}` : null;
 }
 
 export function barInit(view, cx) {
@@ -40,12 +58,12 @@ export function barInit(view, cx) {
 
 function tick(view, cx) {
   if (!appWindow()?.active) return;
-  const id = focused()?.space;
-  const g = shared("git.spaces")?.[id];
+  const f = focused();
+  const g = shownGit(view, f);
   if (!g) return;
   const key = JSON.stringify([g.machine, g.top]);
   if (view.diffBusy.has(key) || Date.now() - (view.diffAt[key] ?? 0) < EVERY) return;
-  const pr = prBase(id, g);
+  const pr = prBase(g, f);
   view.diffBusy.add(key);
   view.diffAt[key] = Date.now();
   cx.spawn(async (cx) => {
@@ -103,17 +121,42 @@ function publishCi(id, gh) {
   if ((shared("pr.ci") ?? null) !== state) setShared("pr.ci", state);
 }
 
+// The focused terminal's PRs: its branch's, then those its Claude opened or was linked to.
+// Else the space's. One title only: many PRs would push each other off the bar.
+function prsHere(f, gh) {
+  const place = f?.terminal && shared("git.places")?.terms?.[f.terminal];
+  const hidden = new Set(shared("github.hidden")?.[f?.space] ?? []);
+  const own = [gh.places?.[place], ...(gh.shown?.direct?.[f?.terminal] ?? [])].filter((u) => u && isPr(u, gh) && !hidden.has(u));
+  return [...new Set(own.length ? own : prsOf(f?.space, gh))];
+}
+
+const MORE_AT = 4;
+function prList(prs, gh, t) {
+  const items = gh.items ?? {};
+  const [first, ...rest] = prs;
+  const shown = rest.slice(0, MORE_AT - 1), hidden = rest.slice(MORE_AT - 1);
+  const name = (u) => { const it = items[u]; return it ? `#${it.number} ${it.title}` : u; };
+  return h_flex().min_w(0).flex_shrink(1).gap(8).items_center()
+    .child(h_flex().min_w(0).flex_shrink(1).gap(6).items_center()
+      .child(badge(first, items, gh.unread, t, "bar-pr-0"))
+      .child(div().min_w(0).max_w(280).truncate().child(items[first]?.title ?? "")))
+    .children(shown.map((u, i) => div().flex_none().child(badge(u, items, gh.unread, t, `bar-pr-${i + 1}`))))
+    .when(hidden.length > 0, (el) => el.child(div().id("bar-pr-more").flex_none().text_color(t.dim)
+      .tooltip(hidden.map(name).join("\n"))
+      .child(`+${hidden.length}`)));
+}
+
 export function barRender(view) {
   const t = theme();
-  const id = focused()?.space;
+  const f = focused();
   const gh = shared("github") ?? {}; // once per draw: see unreadOf in github.js
-  publishCi(id, gh);
-  const g = shared("git.spaces")?.[id];
+  publishCi(f?.space, gh);
+  const g = shownGit(view, f);
   const bar = h_flex().size_full().px(12).gap(16).items_center().overflow_hidden().bg(t.chrome).text_size(11.8).text_color(t.muted);
   const crew = team(t);
   if (!g) return bar.child(div().flex_1()).when(Boolean(crew), (el) => el.child(crew));
   const d = view.diff[JSON.stringify([g.machine, g.top])];
-  const prs = prsOf(id, gh);
+  const prs = prsHere(f, gh);
   const icon = (path) => svg(path).size(13).flex_none().text_color(t.dim);
   return bar
     .child(h_flex().id("bar-branch").flex_none().max_w(300).gap(6).items_center()
@@ -144,8 +187,6 @@ export function barRender(view) {
           .child("no changes")));
     })
     .child(div().flex_1())
-    .children(prs.map((u, i) => h_flex().min_w(0).flex_shrink(1).gap(6).items_center()
-      .child(badge(u, gh.items ?? {}, gh.unread, t, `bar-pr-${i}`))
-      .child(div().min_w(0).max_w(280).truncate().child(gh.items?.[u]?.title ?? ""))))
+    .when(prs.length > 0, (el) => el.child(prList(prs, gh, t)))
     .when(Boolean(crew), (el) => el.child(div().w(1).h(14).flex_none().bg(t.border)).child(crew));
 }

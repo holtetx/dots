@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, shared, setShared } from "herdr";
+import { exec, focused, shared, setShared } from "herdr";
 import { BLUE, GRAY, GREEN, PURPLE, RED, YELLOW, jiraItem, jiraKeyOf, jiraUrlOf } from "./jira.js";
 import { jiraSettings } from "./jira-data.js";
 import { darkOf } from "./pixel.js";
@@ -100,7 +100,8 @@ function tipOf(it, s, unread) {
   return [it.key ?? `${it.repo}#${it.number ?? "?"}`, s?.label, reviewOf(it)?.label, ciOf(it)?.label, unreadOf(it, unread) && "New activity", it.title].filter(Boolean).join(" · ");
 }
 
-export const prsOf = (id, gh) => (gh.shown?.spaces?.[id] ?? []).filter((u) => (gh.items?.[u] ?? unknown(u, 0)).kind === "pr");
+export const isPr = (u, gh) => (gh.items?.[u] ?? unknown(u, 0)).kind === "pr";
+export const prsOf = (id, gh) => (gh.shown?.spaces?.[id] ?? []).filter((u) => isPr(u, gh));
 
 // `g`: shared("git.spaces")[id].
 export function branchPr(id, g, gh) {
@@ -120,8 +121,11 @@ export function reviewsOf(n) {
   };
 }
 
-// `gh`: shared("github").
+// `gh`: shared("github"). On the shown space, the focused terminal's branch PR first, as the git bar.
 export function spacePr(id, gh) {
+  const f = focused();
+  const here = f?.space === id && f.terminal && gh.places?.[shared("git.places")?.terms?.[f.terminal]];
+  if (here && !(shared("github.hidden")?.[id] ?? []).includes(here)) return here;
   const g = shared("git.spaces")?.[id];
   return (g && branchPr(id, g, gh)?.url) || (prsOf(id, gh).find((u) => gh.items?.[u]?.state === "open") ?? null);
 }

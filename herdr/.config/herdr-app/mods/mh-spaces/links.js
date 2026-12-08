@@ -199,12 +199,14 @@ export function linkRender(view) {
     for (const url of handLinks(agent)) push(url, "linked", { agent: agent.address });
     for (const url of gh.agents?.[agent.address] ?? []) push(url, "Claude session");
     for (const url of shared("github.links")?.[id] ?? []) push(url, "space", { space: id });
-    push(gh.branches?.[id], "branch");
+    push(gh.places?.[shared("git.places")?.terms?.[agent.address]], "branch");
+    push(gh.branches?.[id], "space's branch");
   } else {
     const mates = agents().filter((a) => a.space === id);
     for (const url of shared("github.links")?.[id] ?? []) push(url, "linked", { space: id });
     for (const a of mates) for (const url of handLinks(a)) push(url, nameOf(a), { agent: a.address });
     push(gh.branches?.[id], "branch");
+    for (const a of mates) push(gh.places?.[shared("git.places")?.terms?.[a.address]], `branch · ${nameOf(a)}`);
     for (const a of mates) for (const url of gh.agents?.[a.address] ?? []) push(url, `Claude · ${nameOf(a)}`);
   }
   const shown = linked.filter((r) => !r.hidden).map((r) => r.url);

@@ -42,10 +42,31 @@ const claudeCwd = new Map();
 const RAIL_CELL = 32;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
-
+// Where each space and terminal works, built once per pass: a space's tabs can each be in
+// another worktree. terms: terminal (each agent, the focused one) -> where() of its
+// claude.cwd, else its live folder. owned: space -> its where() (its folder and badges)
+// first, then its agents' places. spaces: owned and, on the shown space, the focused terminal's.
+function indexPlaces(sp, ps) {
+  const f = focused(), as = agents();
+  const cwdOf = new Map(ps.filter((p) => p.terminal).map((p) => [p.terminal, p.cwd]));
+  const terms = new Map();
+  for (const t of [...as.map((a) => a.address), f?.terminal].filter(Boolean)) {
+    const cwd = claudeCwd.get(t) || cwdOf.get(t);
+    if (cwd) terms.set(t, JSON.stringify([machineOf(t), cwd]));
+  }
+  const mates = new Map();
+  for (const a of as) mates.set(a.space, [...(mates.get(a.space) ?? []), a.address]);
+  const main = new Map(sp.map((s) => [s.id, where(s, ps)]));
+  const of = (s, ts) => [...new Set([main.get(s.id), ...ts.map((t) => terms.get(t))].filter(Boolean))];
+  const owned = new Map(sp.map((s) => [s.id, of(s, mates.get(s.id) ?? [])]));
+  const spaces = new Map(sp.map((s) => [s.id, of(s, [...(mates.get(s.id) ?? []), f?.space === s.id && f.terminal])]));
+  return { as, focused: f, terms, main, owned, spaces };
+}
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
+// Places the sidebar keeps the git of after focus leaves them.
+const RECENT = 8;
 
 const parsed = (key, fallback) => {
   try {
@@ -222,6 +243,7 @@ export default class Spaces extends View {
     const now = Date.now();
     const sp = spaces();
     const ps = panes();
+    this.reindex(sp, ps);
     const due = this.due(now, sp, ps);
     if (due.size) refreshGit(this, due, cx);
     this.publishGit(sp, ps);
@@ -276,12 +298,26 @@ export default class Spaces extends View {
     const git = {};
     for (const s of sp) {
       const g = this.git[where(s, ps)];
-      if (g) git[s.id] = { machine: s.machine ?? null, top: g.top, branch: g.branch, ahead: g.ahead, behind: g.behind, linked: g.linked, gh: g.gh, base: this.branchPrs[this.branchKey(s, ps)]?.base ?? null };
+      if (g) git[s.id] = { machine: s.machine ?? null, top: g.top, branch: g.branch, ahead: g.ahead, behind: g.behind, linked: g.linked, gh: g.gh, base: this.branchPrs[this.branchKeyAt(where(s, ps))]?.base ?? null };
     }
     const text = JSON.stringify(git);
     if (text !== this.gitPublished) {
       this.gitPublished = text;
       setShared("git.spaces", git);
+    }
+    // For the git bar, which follows the focused terminal: each terminal's place and each place's git.
+    const places = {};
+    // null: no repo there; missing: not looked at yet.
+    for (const k of new Set([...this.idx.terms.values(), ...this.idx.recent])) {
+      if (!(k in this.git)) continue;
+      const g = this.git[k];
+      places[k] = g && { machine: JSON.parse(k)[0], top: g.top, branch: g.branch, ahead: g.ahead, behind: g.behind, linked: g.linked, gh: g.gh, base: this.branchPrs[this.branchKeyAt(k)]?.base ?? null };
+    }
+    const at = { terms: Object.fromEntries(this.idx.terms), places };
+    const atText = JSON.stringify(at);
+    if (atText !== this.placesPublished) {
+      this.placesPublished = atText;
+      setShared("git.places", at);
     }
   }
 
@@ -705,10 +741,24 @@ export default class Spaces extends View {
   }
 
   // The GitHub repo and branch a space's PR would be on: "owner/repo\0branch".
-  branchKey(s, ps) {
-    const g = this.git[where(s, ps)];
+  branchKeyAt(place) {
+    const g = place && this.git[place];
     const branch = g?.gh && branchName(g.branch);
     return branch ? `${g.gh}\0${branch}` : null;
+  }
+  // Every branch a space's places are on, where() first. owned: not the focused terminal's,
+  // which says nothing about what the space works on.
+  branchKeys(id, owned = false) {
+    return [...new Set((this.idx[owned ? "owned" : "spaces"].get(id) ?? []).map((k) => this.branchKeyAt(k)).filter(Boolean))];
+  }
+
+  // The place index for this pass, plus the last focused places: their git is kept, so
+  // going back to a tab shows its branch at once.
+  reindex(sp, ps) {
+    this.idx = indexPlaces(sp, ps);
+    const here = this.idx.terms.get(this.idx.focused?.terminal);
+    if (here) this.recent = [here, ...(this.recent ?? []).filter((k) => k !== here)].slice(0, RECENT);
+    this.idx.recent = this.recent ?? [];
   }
 
   // What the other mods read: every linked item's state, agents' PRs, spaces' branch
@@ -717,14 +767,21 @@ export default class Spaces extends View {
     const kept = shared("github.links") ?? {};
     const hidden = shared("github.hidden") ?? {};
     const agentKept = shared("github.agent-links") ?? {};
-    const branches = {};
-    const keyOf = new Map(sp.map((s) => [s.id, this.branchKey(s, ps)]));
+    const idx = this.idx;
+    const as = idx.as;
     const count = {};
-    for (const k of keyOf.values()) if (k) count[k] = (count[k] ?? 0) + 1;
+    for (const s of sp) for (const k of this.branchKeys(s.id, true)) count[k] = (count[k] ?? 0) + 1;
     // Spaces that share a checkout share its branch, which says nothing about which of them works on its PR.
-    for (const [id, k] of keyOf) if (count[k] === 1 && this.branchPrs[k]?.url) branches[id] = this.branchPrs[k].url;
+    const places = {}; // place -> its branch's PR, for the git bar and each agent
+    for (const ks of idx.spaces.values()) for (const p of ks) {
+      const k = this.branchKeyAt(p);
+      if (k && count[k] === 1 && this.branchPrs[k]?.url) places[p] = this.branchPrs[k].url;
+    }
+    const branches = {}; // space -> its where()'s branch PR
+    for (const [id, p] of idx.main) if (places[p]) branches[id] = places[p];
+    const spaceBranches = Object.fromEntries([...idx.owned].map(([id, ks]) => [id, ks.map((p) => places[p]).filter(Boolean)]));
     // Kept whatever the Links tab says, so turning something back on shows it at once.
-    const direct = [...Object.values(kept).flat(), ...Object.values(agentKept).flat(), ...Object.values(this.agentLinks).flat(), ...Object.values(branches), ...this.historyLinks()];
+    const direct = [...Object.values(kept).flat(), ...Object.values(agentKept).flat(), ...Object.values(this.agentLinks).flat(), ...Object.values(spaceBranches).flat(), ...this.historyLinks()];
     const used = new Set(expand([...new Set(direct)], this.items).map((e) => e.url));
     for (const u of Object.keys(this.items)) if (!used.has(u)) delete this.items[u];
     // Each space's links: by hand on it and on its agents, then its branch's PR and its
@@ -735,23 +792,23 @@ export default class Spaces extends View {
       const mine = mineOf(own, auto, off);
       return expand(mine, this.items, cfg).map((e) => e.url).filter((u) => mine.includes(u) || !off.has(u));
     };
-    const as = agents();
     this.links = new Map(sp.map((s) => {
       const mates = as.filter((a) => a.space === s.id);
       const own = [...(kept[s.id] ?? []), ...mates.flatMap((a) => agentKept[a.address] ?? [])];
-      const auto = [branches[s.id], ...mates.flatMap((a) => this.agentLinks[a.address] ?? [])];
+      const auto = [...spaceBranches[s.id], ...mates.flatMap((a) => this.agentLinks[a.address] ?? [])];
       return [s.id, shownOf(own, auto, new Set(hidden[s.id] ?? []))];
     }));
     const unexpanded = {}; // terminal -> its links before what they bring along, for mh-tasks
     for (const a of as) {
       const own = [...(agentKept[a.address] ?? []), ...(kept[a.space] ?? [])];
-      const auto = [...(this.agentLinks[a.address] ?? []), branches[a.space]];
+      // Its own checkout's PR: a worktree's agent is not working on the space's branch.
+      const auto = [...(this.agentLinks[a.address] ?? []), places[idx.terms.get(a.address)] ?? null];
       const mine = mineOf(own, auto, new Set(hidden[a.space] ?? []));
       if (mine.length) unexpanded[a.address] = mine;
     }
     const unread = Object.fromEntries(Object.entries(this.unread).filter(([k, u]) => !(this.dismissed[k] >= u.at)));
     this.unreadShown = unread;
-    const gh = { items: this.items, agents: this.agentLinks, branches, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
+    const gh = { items: this.items, agents: this.agentLinks, branches, places, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
     const text = JSON.stringify(gh);
     if (text !== this.published) {
       this.published = text;
@@ -764,9 +821,9 @@ export default class Spaces extends View {
   // a machine that is back, and repos in view whose fallback is due.
   due(now, sp, ps) {
     // Moved there: what it knew of that place may be old.
-    const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
-    const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
+    const idx = this.idx;
+    const at = Object.fromEntries(idx.main);
+    const keys = new Set([...idx.spaces.values(), idx.recent].flat().filter((k) => JSON.parse(k)[1]));
     for (const k of Object.keys(this.git)) if (!keys.has(k)) {
       delete this.git[k];
       delete this.checked[k];
@@ -790,7 +847,7 @@ export default class Spaces extends View {
       this.ready[m.name] = ready;
     }
     if (window().active) {
-      const shown = new Set(sp.filter((s) => !this.hidden.has(s.id)).map((s) => at[s.id]));
+      const shown = new Set(sp.filter((s) => !this.hidden.has(s.id)).flatMap((s) => idx.spaces.get(s.id)));
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
         if (asks && shown.has(k) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
@@ -1115,6 +1172,11 @@ export default class Spaces extends View {
     });
   }
 
+  // An agent's session title, else what it tells, else its program.
+  agentName(a) {
+    return a && (this.titles.get(a.address) || telling(a) || a.program?.name);
+  }
+
   // Its name if someone named it, else its most urgent agent's given or own title, else where it is.
   label(w) {
     const mine = this.agentsOf.get(w.id) ?? [];
@@ -1130,7 +1192,7 @@ export default class Spaces extends View {
         const claude = a && (a.app === "claude-code" || a.program?.key === "claude");
         const home = this.homes[w.machine ?? ""];
         const what = (this.panesOf.get(tab.id) ?? []).map((p) => [p.name ?? p.program?.name ?? p.mod ?? "Terminal", p.cwd && tilde(p.cwd, home)].filter(Boolean).join(" · "));
-        const session = a && [this.titles.get(a.address) || telling(a) || a.program?.name, a.status !== "idle" && WORDS[a.status]].filter(Boolean).join(" · ");
+        const session = a && [this.agentName(a), a.status !== "idle" && WORDS[a.status]].filter(Boolean).join(" · ");
         const name = [tab.named ? tab.name : null, session || what.join("\n")].filter(Boolean).join(": ");
         return div().id(`space-tab-${tab.id}`).p(2).tooltip(name)
           .child(div().size(5).rounded(3).bg(claude ? CLAUDE : a ? t.accent : t.dim));
@@ -1138,8 +1200,34 @@ export default class Spaces extends View {
       .when(w.tabs.length > 5, (el) => el.child(div().pl(2).child(`+${w.tabs.length - 5}`)));
   }
 
+  // The git a row shows: on the shown space the focused terminal's, so it follows the tab.
+  rowGit(r) {
+    const f = r.w.active && this.idx.focused;
+    const here = f?.space === r.w.id && this.idx.terms.get(f.terminal);
+    return (here && this.git[here]) || r.g;
+  }
+
+  // Branches the row shows besides the folder's: its own (rowGit), then its other agents'
+  // when they work elsewhere (a worktree). [{ branch, linked, ahead, behind, who: [names] }]
+  rowBranches(r, g) {
+    const out = [];
+    const add = (gi, who) => {
+      if (!gi?.branch || (!gi.linked && gi.branch === r.folderBranch)) return;
+      const same = out.find((b) => b.branch === gi.branch && b.top === gi.top);
+      if (same) return who && same.who.push(who);
+      out.push({ branch: gi.branch, top: gi.top, linked: gi.linked, ahead: gi.ahead, behind: gi.behind, who: who ? [who] : [] });
+    };
+    add(g, null);
+    if (g !== r.g) add(r.g, null);
+    for (const a of this.agentsOf.get(r.w.id) ?? []) {
+      add(this.git[this.idx.terms.get(a.address)], this.agentName(a) || "agent");
+    }
+    return out;
+  }
+
   row(r, t) {
-    const { w, g, metro, indent } = r;
+    const { w, metro, indent } = r;
+    const g = this.rowGit(r);
     const on = w.active;
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
@@ -1148,7 +1236,7 @@ export default class Spaces extends View {
     // On the metro line the station shows the status; only working keeps its spinner there, for the motion.
     const sign = metro && w.status !== "working" ? null : mark(w.status, t, 14);
     // Repo (when the row shows a session title), branch and machine, on the title only: the tab dots have their own.
-    const where = [label === w.name ? null : w.name, g?.branch && (g.linked ? `${g.branch} (worktree)` : g.branch), w.machine].filter(Boolean).join(" · ");
+    const where = [label === w.name ? null : w.name, r.g?.branch && (r.g.linked ? `${r.g.branch} (worktree)` : r.g.branch), w.machine].filter(Boolean).join(" · ");
     const mine = this.agentsOf.get(w.id) ?? [];
     const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
       .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
@@ -1156,8 +1244,8 @@ export default class Spaces extends View {
     const repo = !r.folder && label !== w.name ? w.name : null;
     const agents = mine.length > 1 ? `${mine.length} agents` : null;
     // The folder header shows its checkout's branch: a row repeats a branch only when it is on another one (a worktree).
-    const branch = g?.branch && (g.linked || g.branch !== r.folderBranch) ? g.branch : null;
-    const line = Boolean(repo || branch || agents);
+    const branches = this.rowBranches(r, g);
+    const line = Boolean(repo || branches.length || agents);
     const height = 30 + (line ? 18 : 0) + (counts.length ? 22 : 0);
     return v_flex()
       .relative()
@@ -1238,9 +1326,11 @@ export default class Spaces extends View {
       .when(line, (el) => el.child(h_flex().min_w(0).gap(5).items_center().pl(indent).text_size(11).text_color(t.dim)
         .children([
           repo && [div().flex_none().max_w(110).truncate().child(repo)],
-          branch && [svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none(), div().min_w(0).truncate().text_color(t.muted).child(branch),
-            ...(g.ahead > 0 ? [div().flex_none().text_color(t.ansi2).child(`↑${g.ahead}`)] : []),
-            ...(g.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${g.behind}`)] : [])],
+          ...branches.map((b, i) => [svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none(),
+            div().id(`space-branch-${w.id}-${i}`).min_w(0).flex_shrink(i ? 2 : 1).truncate().text_color(t.muted).child(b.branch)
+              .tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n")),
+            ...(b.ahead > 0 ? [div().flex_none().text_color(t.ansi2).child(`↑${b.ahead}`)] : []),
+            ...(b.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${b.behind}`)] : [])]),
           agents && [div().flex_none().child(agents)],
         ].filter(Boolean).flatMap((part, i) => (i ? [div().flex_none().child("·"), ...part] : part)))))
       .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st])))));
@@ -1344,7 +1434,9 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
-    this.publish(sp, panes());
+    const ps = panes();
+    this.reindex(sp, ps);
+    this.publish(sp, ps);
     this.publishFolders();
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.

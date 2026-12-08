@@ -17,7 +17,7 @@ export function githubDue(view, now, sp, ps, cx) {
   const old = (at, final) => active && now - (at ?? 0) > (final ? GH_FINAL : GH_OPEN);
   const urls = [...new Set([...Object.values(shared("github.links") ?? {}).flat(), ...Object.values(shared("github.agent-links") ?? {}).flat(), ...Object.values(view.agentLinks).flat(), ...view.historyLinks()])]
     .filter((u) => isGitHub(u) && (!view.items[u]?.links || view.stale.has(u) || old(view.items[u].at, FINAL.has(view.items[u].state))));
-  const keys = [...new Set(sp.map((s) => view.branchKey(s, ps)).filter(Boolean))].filter((k) => !view.branchPrs[k] || old(view.branchPrs[k].at, false));
+  const keys = [...new Set(sp.flatMap((s) => view.branchKeys(s.id)).filter(Boolean))].filter((k) => !view.branchPrs[k] || old(view.branchPrs[k].at, false));
   if (!urls.length && !keys.length) return;
   view.fetching = true;
   for (const u of urls) view.stale.delete(u);
