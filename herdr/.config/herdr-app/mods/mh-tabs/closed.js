@@ -9,11 +9,13 @@ const BURST = 3;
 // session: the Claude session in it (label claude.session), to resume; folder: where it worked.
 export function tabsOf(spaces, panes, terminals) {
   const labels = new Map(terminals.map((t) => [t.address, t.labels ?? {}]));
+  const byTab = new Map();
+  for (const p of panes) if (p.terminal) byTab.set(p.tab, [...(byTab.get(p.tab) ?? []), p]);
   const out = {};
   for (const s of spaces) {
     if (s.machine) continue;
     for (const tab of s.tabs ?? []) {
-      const mine = panes.filter((p) => p.tab === tab.id && p.terminal);
+      const mine = byTab.get(tab.id) ?? [];
       const claude = mine.find((p) => labels.get(p.terminal)?.["claude.session"]);
       const l = claude ? labels.get(claude.terminal) : {};
       out[tab.id] = {

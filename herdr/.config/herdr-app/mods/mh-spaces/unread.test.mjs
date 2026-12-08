@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { marksIn, nextUnread, spaceOfTerminal, unreadOf, needsYou } from "./unread.js";
+import { marksIn, spaceOfTerminal, unreadOf, needsYou } from "./unread.js";
 
 const term = (address, space, labels = {}) => ({ address, state: "live", labels: { "herdr.space": space, ...labels } });
 
@@ -29,13 +29,6 @@ test("unreadOf: idle and blocked agents are not unread", () => {
 test("marksIn: only the marks of the shown space", () => {
   const ts = [term("t1", "a", { "mh.unread": "1" }), term("t2", "b", { "mh.unread": "1" }), term("t3", "a")];
   assert.deepEqual(marksIn(ts, "a"), ["t1"]);
-});
-
-test("nextUnread: skips the shown space", () => {
-  const list = [{ space: "a" }, { space: "b" }];
-  assert.equal(nextUnread(list, "a").space, "b");
-  assert.equal(nextUnread(list, "x").space, "a");
-  assert.equal(nextUnread([{ space: "a" }], "a"), null);
 });
 
 test("needsYou: blocked agents and unread spaces' agents, longest wait first, not the focused one", () => {

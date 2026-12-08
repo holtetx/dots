@@ -29,7 +29,7 @@ import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 import { alias } from "./alias.js";
-import { agentRows, agentsMode, inboxSection, modeSwitch, releaseOrder } from "./inbox.js";
+import { agentRows, agentsMode, inboxSection, modeSwitch, syncOrder } from "./inbox.js";
 
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -134,6 +134,8 @@ const soften = (c, base) => {
   return "#" + a.map((x, i) => Math.round(x * 0.55 + b[i] * 0.45).toString(16).padStart(2, "0")).join("");
 };
 
+// The agent a row goes by: its most urgent one.
+const leadOf = (mine) => mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
 const urgent = (rows) => rows.map((r) => r.w.status).reduce((m, st) => ((URGENT[st] ?? 0) > (URGENT[m] ?? 0) ? st : m), null);
 
 function loadState() {
@@ -279,7 +281,8 @@ export default class Spaces extends View {
     if (active || this.shownSpace === undefined) this.shownSpace = active;
     const list = unreadOf(agents(), ts);
     const text = JSON.stringify(list);
-    if (text !== JSON.stringify(shared("mh.unread") ?? [])) setShared("mh.unread", list);
+    if (text !== this.unreadText) setShared("mh.unread", list);
+    this.unreadText = text;
   }
 
   close() {
@@ -1232,7 +1235,7 @@ export default class Spaces extends View {
   // Its name if someone named it, else its most urgent agent's given or own title, else where it is.
   label(w) {
     const mine = this.agentsOf.get(w.id) ?? [];
-    const lead = mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
+    const lead = leadOf(mine);
     return (!w.named && (this.titles.get(lead?.address) || telling(lead))) || alias(w.name, this.hide);
   }
 
@@ -1297,14 +1300,14 @@ export default class Spaces extends View {
     const branches = this.rowBranches(r, g);
     const line = Boolean(repo || branches.length || agents);
     // Whose move it is: what the row's lead agent waits on or did. Stale once it works again.
-    const lead = mine.reduce((a, b) => ((URGENT[b.status] ?? 0) > (URGENT[a.status] ?? 0) ? b : a), mine[0]);
+    const lead = leadOf(mine);
     const recap = lead && lead.status !== "working" ? this.recaps.get(lead.address) : null;
     r.ports = this.ports.get(w.id) ?? [];
     const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0) + (r.ports.length ? 22 : 0);
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     return HoverCard.new(`space-card-${w.id}`).anchor("top_left").open_delay(400).close_delay(120)
       // Beside the sidebar, level with the row, so it never covers the rows under it.
-      .content(this.pressed === null ? div().ml((find(layout(), "sidebar")?.size?.px ?? 308) - 12).mt(-height - 6).child(spaceCard(this, r, g, t)) : div()).trigger(v_flex()
+      .content(this.pressed === null ? div().ml(this.width - 12).mt(-height - 6).child(spaceCard(this, r, g, t)) : div()).trigger(v_flex()
       .relative()
       .id(`space-${w.id}`)
       .on_hover((over, cx) => over && loadPrompts(this, w, cx))
@@ -1508,9 +1511,10 @@ export default class Spaces extends View {
     this.publish(sp, ps);
     this.publishFolders();
     // grouped() also gathers what the cards read (titles, recaps), so it runs in both modes.
+    this.width = find(layout(), "sidebar")?.size?.px ?? 308;
     const byFolder = this.grouped(t, collapsed);
     const byAgent = !collapsed && agentsMode();
-    if (!byAgent) releaseOrder();
+    syncOrder(byAgent || shared("layout") === "mh-deck");
     const list = byAgent ? agentRows(this, t) : byFolder;
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find((p) => p.active)?.id;

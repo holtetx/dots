@@ -14,6 +14,10 @@ import { alias, aliasPath } from "./alias.js";
 export function loadPrompts(view, w, cx) {
   if (w.machine) return;
   view.prompts ??= new Map();
+  // Not again for every pass of the pointer over the row.
+  view.promptsAt ??= new Map();
+  if (Date.now() - (view.promptsAt.get(w.id) ?? 0) < 5000) return;
+  view.promptsAt.set(w.id, Date.now());
   for (const a of view.agentsOf.get(w.id) ?? []) cx.spawn(async (cx) => {
     const text = await readTextFile(`${home()}/.cache/herdr-claude/${a.address}.prompts`).catch(() => null);
     let last = null;
@@ -46,7 +50,6 @@ export function spaceCard(view, r, g, t) {
   const folder = g?.top ?? r.g?.top ?? w.folder;
   const urls = view.links?.get(w.id) ?? [];
   const running = mine.flatMap((a) => view.running.get(a.address) ?? []);
-  const line = (el) => h_flex().gap(6).items_center().min_w(0).child(el);
   const context = (a) => Number(view.labels.get(a.address)?.["claude.context"]);
   return frame(v_flex(), t.input, t.popover).w(340).p(10).gap(4).shadow_md().text_size(11.5).text_color(t.muted)
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(view.label(w)))

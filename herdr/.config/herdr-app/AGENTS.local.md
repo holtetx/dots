@@ -137,7 +137,7 @@ One list: folders (projects), then spaces. A space is one session. Its row shows
 The owner asked for these back on 2026-12-08; the session archive stays out.
 
 - NEEDS YOU: pinned above the folder list, outside its scroll, a card per agent that waits on you: blocked ones, and the agent of each unread space (`needsYou()` in `mods/mh-spaces/unread.js`, tested). Not the agent in the focused pane. A card has the title, the recap line (else the space) and the age; a click goes to the agent. Not drawn when empty, in the rail, or in the agents list.
-- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). It calls `setAgentOrder()` with that order, so `cmd-]` and `cmd-[` follow the list; back on SPACES the order is released.
+- `SPACES | AGENTS N` at the sidebar's top (`ctrl-a a`, `mh-tabs.agents`; `shared("sidebar.mode")`): AGENTS swaps the folder list for every agent under Needs you, Working, Done, Idle, the deck's columns (`mods/mh-spaces/deck.js` is a copy of `mods/mh-deck/deck.js`: keep them the same). The sidebar copy alone calls `setAgentOrder()` (`syncOrder()` in `inbox.js`): that order while the agents list or the deck layout shows, so `cmd-]` and `cmd-[` follow it, else the app's own order.
 - Code: `mods/mh-spaces/inbox.js`.
 
 ## Watching (`w` or the pin on the board and in the PR panel, `ctrl-a w`)

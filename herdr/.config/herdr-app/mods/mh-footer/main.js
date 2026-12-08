@@ -28,10 +28,11 @@ const WINDOWS = [
 ];
 
 // tick: 0..1, a mark at that share of the gauge (how much of the limit's window has passed).
+const SEGMENTS = 5, SEGMENT = 4, GAP = 1;
 function gauge(fraction, fill, track, tick, tickColor) {
   const lit = fraction > 0 ? Math.ceil(Math.min(1, fraction) * 5) : 0;
-  return h_flex().relative().flex_none().gap(1).children([0, 1, 2, 3, 4].map((i) => div().w(4).h(8).rounded(1).bg(i < lit ? fill : track)))
-    .when(tick != null, (el) => el.child(div().absolute().top(-2).bottom(-2).left(Math.round(tick * 23)).w(1).bg(tickColor)));
+  return h_flex().relative().flex_none().gap(GAP).children([0, 1, 2, 3, 4].map((i) => div().w(SEGMENT).h(8).rounded(1).bg(i < lit ? fill : track)))
+    .when(tick != null, (el) => el.child(div().absolute().top(-2).bottom(-2).left(Math.round(tick * (SEGMENTS * SEGMENT + (SEGMENTS - 1) * GAP - 1))).w(1).bg(tickColor)));
 }
 
 const until = (s) => {

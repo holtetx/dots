@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, run, setAgentOrder, setShared, shared, spaces } from "herdr";
+import { agents, focused, run, setAgentOrder, setShared, shared } from "herdr";
 import { chip, frame } from "./pixel.js";
 import { track } from "./stats.js";
 import { alias } from "./alias.js";
@@ -25,10 +25,9 @@ function station(a, t) {
 }
 
 // title, then age; under it the recap (what it asks or ended on), else its space.
-function card(view, a, t, id, what, now, names) {
-  const hide = Boolean(shared("mh.hide"));
+function card(view, a, t, id, what, now, shownPane) {
   const recap = a.status !== "working" && view.recaps?.get(a.address);
-  const on = focused()?.pane === a.pane;
+  const on = shownPane === a.pane;
   return frame(v_flex(), on ? t.accent : t.border, on ? t.selected : t.background).id(id).rounded(8).flex_none().px(8).py(6).gap(3).cursor_pointer()
     .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
     .on_click(() => go(a, what))
@@ -36,7 +35,7 @@ function card(view, a, t, id, what, now, names) {
       .child(station(a, t))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(view.agentName(a) || a.address))
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(age(a.since, now))))
-    .child(div().pl(16).truncate().text_size(11).text_color(recap ? t.muted : t.dim).child(recap || alias(names.get(a.space) ?? a.space_name ?? "", hide)));
+    .child(div().pl(16).truncate().text_size(11).text_color(recap ? t.muted : t.dim).child(recap || alias(a.space_name, view.hide)));
 }
 
 // The switch in the sidebar's header.
@@ -53,25 +52,28 @@ export function modeSwitch(t) {
     .child(side("agents", `AGENTS ${n}`, on, "Every agent, by status"));
 }
 
-// Back on the folder list, next/previous agent go by the app's own order again.
-let ordered = false;
-export function releaseOrder() {
-  if (ordered) setAgentOrder([]);
-  ordered = false;
+// The one place that sets the agent order (next/previous agent): the deck's columns while the
+// agents list or the deck layout shows, else the app's own order. The sidebar is in both layouts.
+let sent = "[]";
+export function syncOrder(byStatus) {
+  const list = byStatus ? order(columns(agents())) : [];
+  const text = JSON.stringify(list);
+  if (text !== sent) setAgentOrder(list);
+  sent = text;
 }
 
 export function inboxSection(view, t, collapsed) {
   // The agents list has its own Needs you group.
   if (collapsed || agentsMode()) return null;
-  const list = needsYou(agents(), shared("mh.unread") ?? [], focused()?.pane ?? null);
+  const shownPane = focused()?.pane ?? null;
+  const list = needsYou(agents(), shared("mh.unread") ?? [], shownPane);
   if (!list.length) return null;
   const now = Date.now();
-  const names = new Map(spaces().map((s) => [s.id, s.name]));
   return v_flex().flex_none().mx(8).mb(6).pb(8).gap(5).border_b_1().border_color(t.border)
     .child(h_flex().h(24).px(8).gap(7).items_center().text_size(11).font_semibold().text_color(t.blocked)
       .child("NEEDS YOU").child(chip(String(list.length), t.blocked)))
     .child(v_flex().gap(5).max_h(260).overflow_y_scrollbar()
-      .children(list.map((a) => card(view, a, t, `inbox-${a.address}`, "inbox", now, names))));
+      .children(list.map((a) => card(view, a, t, `inbox-${a.address}`, "inbox", now, shownPane))));
 }
 
 const HEAD = { blocked: "blocked", working: "working", done: "done", idle: "dim" };
@@ -79,14 +81,12 @@ const HEAD = { blocked: "blocked", working: "working", done: "done", idle: "dim"
 // The rows for the sidebar's list in AGENTS mode.
 export function agentRows(view, t) {
   const cols = columns(agents());
-  setAgentOrder(order(cols));
-  ordered = true;
   const now = Date.now();
-  const names = new Map(spaces().map((s) => [s.id, s.name]));
+  const shownPane = focused()?.pane ?? null;
   const rows = cols.filter((c) => c.cards.length).flatMap((c) => [
     h_flex().h(26).mt(4).px(8).gap(7).items_center().flex_none().text_size(11).font_semibold().text_color(t[HEAD[c.status]])
       .child(c.label).child(chip(String(c.cards.length), t[HEAD[c.status]])),
-    ...c.cards.map((a) => div().pb(5).flex_none().child(card(view, a, t, `agent-${a.address}`, "agent", now, names))),
+    ...c.cards.map((a) => div().pb(5).flex_none().child(card(view, a, t, `agent-${a.address}`, "agent", now, shownPane))),
   ]);
   return rows.length ? rows : [div().px(8).py(8).text_size(12).text_color(t.dim).child("No agents yet")];
 }

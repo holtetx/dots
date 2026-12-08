@@ -31,12 +31,6 @@ export function unreadOf(agents, terminals) {
 // The marks to remove when `space` is shown.
 export const marksIn = (terminals, space) => terminals.filter((t) => t.labels?.[LABEL] && spaceOfTerminal(t) === space).map((t) => t.address);
 
-// The next unread space after the shown one, the oldest first, going round.
-export function nextUnread(list, shown) {
-  const rest = list.filter((e) => e.space !== shown);
-  return rest[0] ?? null;
-}
-
 // The inbox (NEEDS YOU): agents that wait on the person: blocked ones, and the agent of each
 // unread space. Not the one in the focused pane: it is being looked at. Longest wait first.
 export function needsYou(agents, unread, focusedPane) {

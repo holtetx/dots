@@ -4,11 +4,11 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, panes, run, setAgentOrder, shared, spaces, terminals, theme, window as appWindow } from "herdr";
+import { agents, focused, panes, run, shared, spaces, terminals, theme, window as appWindow } from "herdr";
 import { chip, darkOf, frame } from "./pixel.js";
 import { track } from "./stats.js";
 import { telling } from "./title.js";
-import { age, columns, folderOf, order, prOf } from "./deck.js";
+import { age, columns, folderOf, prOf } from "./deck.js";
 import { alias } from "./alias.js";
 
 // Same as MARK in mh-spaces/folders.js (mods can't import each other).
@@ -87,7 +87,7 @@ export default class Deck extends View {
   render() {
     const t = theme();
     const cols = columns(agents());
-    setAgentOrder(order(cols));
+    // The agent order follows these columns: the sidebar rail sets it (syncOrder in mh-spaces/inbox.js).
     const ps = panes();
     const x = {
       now: Date.now(),
