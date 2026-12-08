@@ -1075,9 +1075,11 @@ export default class Spaces extends View {
       const fold = idle.length >= 2 && idle.length < members.length;
       const open = fold && idleOpen.has(key);
       const sequence = fold ? [...members.filter((r) => !idle.includes(r)), ...idle] : members;
+      let drawn = 0;
       for (const r of sequence) {
         listed.push(r.w.id);
         if (fold && r === idle[0]) {
+          drawn = 0; // the idle line is the break before its group
           out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, { metro: this.filed || r.ssh, indent }, t, () => {
             track("mh-spaces.sidebar.idle-fold", "click");
             setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
@@ -1088,6 +1090,8 @@ export default class Spaces extends View {
           continue;
         }
         r.n = order.push(r.w.id);
+        // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
+        if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml((this.filed || r.ssh ? NEST : 8)).mr(8).my(3).bg(t.border).opacity(0.5));
         if (r.w.active) this.activeAt = out.length;
         out.push(...draw(r));
       }
