@@ -1070,38 +1070,20 @@ export default class Spaces extends View {
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
-    // Idle sessions fold into one "N idle" line under the ones that are doing something: only where there
-    // are both (a folder of only idle sessions stays a plain list), and never the shown or an unread space.
-    // busy: an agent of its is doing something. calm: idle, read and not shown; such a row folds, and is drawn dimmer (row()).
+    // busy: an agent of its is doing something. calm: idle, read and not shown; such a row is drawn dimmer (row()).
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
-    const idleOpen = new Set(shared("spaces.idle-open") ?? []);
     const drawnIds = new Set();
-    const rows = (members, shut, key) => {
-      const idle = shut || collapsed ? [] : members.filter(calm);
-      const folds = new Set(idle);
-      const fold = idle.length >= 2 && members.some(busy);
-      const open = fold && idleOpen.has(key);
-      const sequence = fold ? [...members.filter((r) => !folds.has(r)), ...idle] : members;
+    const rows = (members, shut) => {
       let drawn = 0;
-      for (const r of sequence) {
+      for (const r of members) {
         Object.assign(r, { nested: this.filed || Boolean(r.ssh), indent, calm: calm(r) });
         listed.push(r.w.id);
-        if (fold && r === idle[0]) {
-          drawn = 0; // the idle line is the break before its group
-          out.push(this.foldLine(`idle-${key}`, `${idle.length} idle sessions`, open, r, t, () => {
-            track("mh-spaces.sidebar.idle-fold", "click");
-            setShared("spaces.idle-open", open ? [...idleOpen].filter((k) => k !== key) : [...idleOpen, key]);
-          }, true));
-        }
         if (shut && !r.w.active) {
           hidden.add(r.w.id);
           continue;
         }
-        // An idle row under a closed "N idle sessions" line is not drawn, but it is not hidden as a folded
-        // folder's are: the keys still reach it (it then shows, being the shown space), and it is still polled.
         r.n = order.push(r.w.id);
-        if (fold && !open && folds.has(r)) continue;
         drawnIds.add(r.w.id);
         // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
         if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml(r.nested ? NEST : 8).mr(8).my(3).bg(t.border).opacity(0.5));
@@ -1123,16 +1105,16 @@ export default class Spaces extends View {
       if (out.length && !collapsed) out.push(div().h(1).flex_none().mx(8).mt(8).mb(2).bg(t.border));
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
       if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, t));
-      rows(members, folded.has(f.id), f.id);
+      rows(members, folded.has(f.id));
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
     if (this.filed && (tree.other.length || dragging)) {
       out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
-      rows(tree.other, folded.has("other"), "other");
-    } else rows(tree.other, false, "other");
+      rows(tree.other, folded.has("other"));
+    } else rows(tree.other, false);
     if (tree.ssh.length) {
       out.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
-      rows(tree.ssh, folded.has("ssh"), "ssh");
+      rows(tree.ssh, folded.has("ssh"));
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
@@ -1507,13 +1489,10 @@ export default class Spaces extends View {
         .child(div().min_w(0).truncate().child(branch)));
   }
 
-  // A small line that folds what is under it: "+3 more" under a session's own lines, and (apart) "6 idle sessions"
-  // for a folder's idle sessions: level with the session titles and set apart, so it does not read as part
-  // of the session above it.
-  foldLine(id, text, open, { nested, indent }, t, toggle, apart = false) {
-    return h_flex().id(`fold-${id}`).h(apart ? 26 : 22).flex_none().pl((nested ? NEST : 8) + (apart ? 0 : indent)).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
-      .when(apart, (el) => el.mt(6).text_size(12).text_color(t.muted))
-      .when(!apart, (el) => el.text_size(11).text_color(t.dim))
+  // A small line that folds what is under it: "+3 more" under a session's own lines.
+  foldLine(id, text, open, { nested, indent }, t, toggle) {
+    return h_flex().id(`fold-${id}`).h(22).flex_none().pl((nested ? NEST : 8) + indent).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+      .text_size(11).text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(toggle)
       .child(text)
