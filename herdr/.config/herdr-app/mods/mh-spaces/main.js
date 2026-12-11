@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Popup } from "gpui-base";
-import { WORDS, action, button, chip, darkOf, ink, mark, spinner } from "./pixel.js";
+import { WORDS, action, button, chip, darkOf, frame, ink, mark, spinner } from "./pixel.js";
 import { track } from "./stats.js";
 import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify, checking } from "herdr";
 import { branchName, expand, kinds, scanAgent, spacePr } from "./github.js";
@@ -1065,8 +1065,12 @@ export default class Spaces extends View {
     const listed = [];
     const hidden = new Set();
     const indent = pref("icon") !== "hidden" ? 27 : 0;
+    // A space and its running rows on a card: a faint tint of its folder's color, edged in all of it while shown.
     const draw = (r) => {
-      return collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.runningRows(r, t)];
+      if (collapsed) return [this.compact(r, t)];
+      const tint = (r.line ?? t.foreground).slice(0, 7);
+      const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
+      return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).flex_none().mt(6).p(3).children([this.row(r, t), ...this.runningRows(r, t)])];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
@@ -1075,7 +1079,6 @@ export default class Spaces extends View {
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (members, shut) => {
-      let drawn = 0;
       for (const r of members) {
         Object.assign(r, { nested: this.filed || Boolean(r.ssh), indent, calm: calm(r) });
         listed.push(r.w.id);
@@ -1085,8 +1088,6 @@ export default class Spaces extends View {
         }
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
-        // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
-        if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml(r.nested ? NEST : 8).mr(8).my(3).bg(t.border).opacity(0.5));
         if (r.w.active) this.activeAt = out.length;
         out.push(...draw(r));
       }
@@ -1337,7 +1338,6 @@ export default class Spaces extends View {
   row(r, t) {
     const { w, nested, indent } = r;
     const g = this.rowGit(r);
-    const on = w.active;
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = fillOf(color, t, darkOf(t));
@@ -1377,8 +1377,7 @@ export default class Spaces extends View {
       .pt(6)
       .gap(4)
       .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .hover((s) => s.bg(t.hover))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== w.id && this.over === w.id && this.files(this.pressed, r), (el) => el.border_1().border_color(t.accent))
       .on_mouse_down("left", () => {
