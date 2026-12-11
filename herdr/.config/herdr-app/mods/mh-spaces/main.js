@@ -1351,8 +1351,8 @@ export default class Spaces extends View {
       .justify_center()
       .rounded(7)
       .text_size(12.5)
-      // With agent rows under it, the focused one is lit instead: two lit blocks would merge.
-      .when(w.active && mine.length < 2, (el) => el.bg(t.raised))
+      // When one of its agent rows has the focus, that row is lit instead: two lit blocks would merge.
+      .when(w.active && !(mine.length > 1 && mine.some((a) => a.pane === this.idx.focused?.pane)), (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== w.id && this.over === w.id && this.files(this.pressed, r), (el) => el.border_1().border_color(t.accent))
