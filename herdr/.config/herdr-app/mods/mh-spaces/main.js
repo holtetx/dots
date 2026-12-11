@@ -28,7 +28,7 @@ import { fillOf } from "./colors.js";
 import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
-import { browse, loadPrompts, spaceCard } from "./card.js";
+import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 import { alias, aliasPath } from "./alias.js";
@@ -137,6 +137,8 @@ const parsedRunning = (text) => {
     return [];
   }
 };
+// How many spaces a section header holds; nothing when none.
+const count = (members, t) => div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : "");
 // A section's fold mark; folded, it takes the most urgent status's color.
 const chevron = (folded, top, t) => svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none().when(Boolean(folded && top), (el) => el.text_color(t[top]));
 
@@ -1052,8 +1054,6 @@ export default class Spaces extends View {
     claudeCwd.clear();
     for (const k of ts) if (k.labels?.["claude.cwd"]) claudeCwd.set(k.address, k.labels["claude.cwd"]);
     const tree = this.tree(sp, ps, ts);
-    this.panesOf = new Map();
-    for (const p of ps) this.panesOf.set(p.tab, [...(this.panesOf.get(p.tab) ?? []), p]);
     this.rowsById = new Map([...tree.inside.values(), tree.other, tree.ssh].flat().map((r) => [r.w.id, r]));
     this.filed = tree.list.length > 0;
     this.agentsOf = new Map();
@@ -1081,10 +1081,9 @@ export default class Spaces extends View {
       const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
       const mine = this.agentsOf.get(r.w.id) ?? [];
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t).map((el) => [el, 22])];
-      const line = r.line ? mix(r.line, t.chrome) : t.input;
       return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).rounded(10).flex_none().mt(6).p(3)
         .child(this.row(r, t, now))
-        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, line)))];
+        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input)))];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
@@ -1109,7 +1108,8 @@ export default class Spaces extends View {
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
-      for (const r of members) r.line = color;
+      const treeLine = mix(color, t.chrome);
+      for (const r of members) Object.assign(r, { line: color, treeLine });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
       rows(members, folded.has(f.id));
     }
@@ -1192,7 +1192,7 @@ export default class Spaces extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.folder-new", "click"); run("space.new", add.args); })
         .child("+")))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1206,7 +1206,7 @@ export default class Spaces extends View {
       .on_mouse_move((_e, cx) => this.overHead("other", cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead("other", cx))
       .child(div().flex_1().child("Other"))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1217,7 +1217,7 @@ export default class Spaces extends View {
       .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
       .child(div().flex_1().child("SSH"))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1327,7 +1327,6 @@ export default class Spaces extends View {
   // header is that agent's row (the hover card names the space); with more, agentRow() draws them under it.
   row(r, t, now) {
     const { w } = r;
-    const g = this.rowGit(r);
     const colors = shared("space.colors") ?? {};
     const fill = fillOf(colors[w.id] ?? "ansi6", t, darkOf(t));
     const mine = this.agentsOf.get(w.id) ?? [];
@@ -1413,7 +1412,7 @@ export default class Spaces extends View {
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
         .when(open, (el) => el.content(div().absolute().left(0).top(-7)
-          .child(spaceCard(this, r, g, t).id(`space-card-body-${w.id}`).on_hover((over, cx) => this.cardHover(w.id, over, cx, "card"))))));
+          .child(spaceCard(this, r, this.rowGit(r), t).id(`space-card-body-${w.id}`).on_hover((over, cx) => this.cardHover(w.id, over, cx, "card"))))));
   }
 
   // The hover card's open state. Over a row: its card after 400 ms, or at once if one is showing (a wait there reads as lag).
