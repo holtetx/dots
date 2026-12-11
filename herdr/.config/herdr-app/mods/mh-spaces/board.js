@@ -4,7 +4,7 @@ import { asks, foldStacks, stacked } from "./stack.js";
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme, setShared, shared, terminals } from "herdr";
-import { GH, FINAL, markRead, open, prKey, unknown } from "./github.js";
+import { GH, FINAL, markRead, open, unknown } from "./github.js";
 import { boardRepos, fetchIssues, fetchPrs } from "./board-data.js";
 import { fetchJira, jiraAssign, jiraSettings } from "./jira-data.js";
 import { avatars, loadAvatars } from "./preview-data.js";
@@ -578,9 +578,7 @@ const branchMark = (last, t) =>
     .child(div().absolute().left(2).top(0).w(1).h(last ? 7 : 14).bg(t.dim))
     .child(div().absolute().left(2).top(7).w(6).h(1).bg(t.dim));
 
-// view.unread: set by boardRender, once per draw.
 function prRow(view, p, i, on, t, dark) {
-  const unread = view.unread?.[prKey(p)];
   // A folded stack's root speaks for the PRs it hides, in its own columns.
   const hid = p.folded ? p.kids : [];
   const nums = (l) => l.map((k) => `#${k.number}`).join(", ");
@@ -592,7 +590,6 @@ function prRow(view, p, i, on, t, dark) {
   const [word, color] = asked.length ? ["your review", t.ansi3] : verdict(p, t, dark);
   return rowBase(`pr-${p.url}`, on, t)
     .on_click((e, cx) => select(view, "prs", { url: p.url, i }, e, cx, p))
-    .child(div().size(4).mx(1).flex_none().when(Boolean(unread), (el) => el.bg(t.ansi3)))
     .child(div().w(52).flex_none().text_size(11.5).text_color(t.dim).child(`#${p.number}`))
     // A stacked PR keeps the columns; its tree mark sits in the title's column.
     .child(h_flex().flex_1().min_w(0).gap(4).items_center()
@@ -857,8 +854,7 @@ export function boardRender(view) {
   const tabs = tabsOf();
   const tab = tabs.find((x) => x.id === memory.tab) ?? tabs[0];
   memory.tab = tab.id;
-  const github = shared("github") ?? {}; // once per draw: see unreadOf in github.js
-  view.unread = github.unread;
+  const github = shared("github") ?? {};
   const items = known(github);
   const model = { tab, items, graph: graphOf(items, github) };
   model.sections = sectionsOf(tab, view.text);
@@ -945,7 +941,6 @@ function helpPanel(tab, t, dark) {
   ];
   const marks = tab.github
     ? [
-      [div().size(4).bg(t.ansi3), "new activity since you last opened it"],
       [div().size(6).rounded_full().bg(CLAUDE), "you have Claude sessions or links on it"],
       [chip("2 STACKED", t.muted, div().child("▸")), "PRs stacked on it, folded"],
       [chip("YOUR REVIEW", t.ansi3), "your review is asked"],

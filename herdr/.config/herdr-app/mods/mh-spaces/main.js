@@ -1,9 +1,10 @@
 // The sidebar: every machine's spaces in folders (folders.js), Other and SSH. This copy also shares GitHub,
 // board and git state (shared("github"), "board.repos", "board.places", "git.spaces") with the other mh-spaces views.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Popup } from "gpui-base";
-import { WORDS, action, button, chip, darkOf, ink, mark, spinner } from "./pixel.js";
+import { action, button, darkOf, frame, ink, mark, spinner } from "./pixel.js";
+import { age } from "./deck.js";
 import { track } from "./stats.js";
 import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify, checking } from "herdr";
 import { branchName, expand, kinds, scanAgent, spacePr } from "./github.js";
@@ -24,10 +25,10 @@ import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { fillOf } from "./colors.js";
-import { BLUE, CLAUDE } from "./jira.js";
+import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
-import { browse, loadPrompts, spaceCard } from "./card.js";
+import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
 import { parseLsof, parsePs, portsByTerminal } from "./ports.js";
 import { alias, aliasPath } from "./alias.js";
@@ -112,9 +113,22 @@ const rootOf = (g) => {
 // When an agent in the space last changed state (0: not since Herdr started).
 const activity = (w) => Math.max(0, ...w.tabs.map((t) => t.changed_at ?? 0));
 const URGENT = { blocked: 3, done: 2, working: 1 };
-// A row under a folder, the Other or the SSH header sits this far in. No track line and no stops on it
-// (removed 2026-12-08: the owner found them space-wasting); the status mark is at the row's right.
-const NEST = 14;
+// A folder color 60/40 over the chrome, solid: tree lines that overlap where rows meet do not show it.
+const mix = (c, bg) => {
+  const rgb = (x) => (/^#[0-9a-f]{6}/i.test(x ?? "") ? [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)) : null);
+  const [a, b] = [rgb(c), rgb(bg)];
+  return a && b ? "#" + a.map((v, i) => Math.round(v * 0.6 + b[i] * 0.4).toString(16).padStart(2, "0")).join("") : c;
+};
+// A row under a card's header on its tree line: down from the row above, a tick to this one, on down unless last.
+// The line runs under the header's machine icon: its center is 12 px in, `x` more after the letter tile.
+const treeRow = (el, h, last, color, x) => h_flex().relative().flex_none().pl(16 + x)
+  .child(div().absolute().left(11.25 + x).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
+  .child(div().absolute().left(11.25 + x).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
+  .child(el.flex_1().min_w(0));
+// The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
+const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
+// An agent's status: mark() for working, blocked and done; a ring when idle.
+const statusOf = (a, t) => mark(a.status, t, 12) ?? div().size(7).mx(2).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
 const parsedRunning = (text) => {
   try {
     const list = JSON.parse(text);
@@ -123,14 +137,10 @@ const parsedRunning = (text) => {
     return [];
   }
 };
+// How many spaces a section header holds; nothing when none.
+const count = (members, t) => div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : "");
 // A section's fold mark; folded, it takes the most urgent status's color.
 const chevron = (folded, top, t) => svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none().when(Boolean(folded && top), (el) => el.text_color(t[top]));
-// The branch a folder's checkout is on: the one most of its spaces (not worktrees) share.
-const checkoutBranch = (rows) => {
-  const n = {};
-  for (const r of rows) if (r.g?.branch && !r.g.linked) n[r.g.branch] = (n[r.g.branch] ?? 0) + 1;
-  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] ?? null;
-};
 
 
 // The agent a row goes by: its most urgent one.
@@ -218,6 +228,8 @@ export default class Spaces extends View {
     cx.timer.every(4000, (cx) => window()?.visible !== false && this.refreshSubs(cx));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => window()?.visible !== false && this.refreshMachines(cx));
+    // The agents' ages ("5m") change with no event to redraw on.
+    cx.timer.every(30000, (cx) => window()?.visible !== false && cx.notify());
     // Since mh-spaces is focusable, Herdr gives its commands only to a copy with the keyboard: keys go to mh-tabs, which hands them on.
     this.commandAt = shared("spaces.command")?.at; // a reload must not run the last one again
     // Refresh only when the refs could have changed (see `due`).
@@ -1044,8 +1056,6 @@ export default class Spaces extends View {
     claudeCwd.clear();
     for (const k of ts) if (k.labels?.["claude.cwd"]) claudeCwd.set(k.address, k.labels["claude.cwd"]);
     const tree = this.tree(sp, ps, ts);
-    this.panesOf = new Map();
-    for (const p of ps) this.panesOf.set(p.tab, [...(this.panesOf.get(p.tab) ?? []), p]);
     this.rowsById = new Map([...tree.inside.values(), tree.other, tree.ssh].flat().map((r) => [r.w.id, r]));
     this.filed = tree.list.length > 0;
     this.agentsOf = new Map();
@@ -1064,9 +1074,19 @@ export default class Spaces extends View {
     const order = [];
     const listed = [];
     const hidden = new Set();
-    const indent = pref("icon") !== "hidden" ? 27 : 0;
+    // A space on a card: a faint tint of its folder's color, edged in it (all of it while shown). Its header,
+    // then, with two or more agents, a row per agent, then its running subagents and shells, on tree lines.
+    const now = Date.now();
+    const tileX = pref("icon") !== "hidden" ? 26 : 0; // the letter tile (18) and its gap (8)
     const draw = (r) => {
-      return collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.runningRows(r, t)];
+      if (collapsed) return [this.compact(r, t)];
+      const tint = (r.line ?? t.foreground).slice(0, 7);
+      const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
+      const mine = this.agentsOf.get(r.w.id) ?? [];
+      const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t).map((el) => [el, 22])];
+      return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).rounded(10).flex_none().mt(6).p(3)
+        .child(this.row(r, t, now))
+        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX)))];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
@@ -1075,9 +1095,8 @@ export default class Spaces extends View {
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (members, shut) => {
-      let drawn = 0;
       for (const r of members) {
-        Object.assign(r, { nested: this.filed || Boolean(r.ssh), indent, calm: calm(r) });
+        Object.assign(r, { calm: calm(r) });
         listed.push(r.w.id);
         if (shut && !r.w.active) {
           hidden.add(r.w.id);
@@ -1085,26 +1104,16 @@ export default class Spaces extends View {
         }
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
-        // A faint rule between one session and the next (not above a group's first): each has several lines of its own.
-        if (drawn++ && !collapsed) out.push(div().h(1).flex_none().ml(r.nested ? NEST : 8).mr(8).my(3).bg(t.border).opacity(0.5));
         if (r.w.active) this.activeAt = out.length;
         out.push(...draw(r));
       }
     };
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
-      const branch = checkoutBranch(members);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
-      // The checkout's branch belongs to the sessions that are using it: on their rows while any is busy,
-      // under the folder's name only when none is.
-      // Only a busy session that is on that branch carries it: one in a worktree has its own.
-      const carries = (r) => busy(r) && Boolean(r.g) && !r.g.linked && r.g.branch === branch;
-      const tied = members.some(carries);
-      for (const r of members) Object.assign(r, { folderBranch: carries(r) ? null : branch, line: color });
-      // A hairline between folders: the track used to mark where one ends.
-      if (out.length && !collapsed) out.push(div().h(1).flex_none().mx(8).mt(8).mb(2).bg(t.border));
+      const treeLine = mix(color, t.chrome);
+      for (const r of members) Object.assign(r, { line: color, treeLine });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      if (!collapsed && branch && !tied && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, t));
       rows(members, folded.has(f.id));
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
@@ -1162,7 +1171,7 @@ export default class Spaces extends View {
     const to = list.findIndex((x) => x.id === f.id);
     const add = this.hoverHead === f.id ? this.newIn(f) : null;
     return h_flex().id(`folder-${f.id}`).relative().h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === f.id, (el) => el.bg(t.selected).text_color(t.foreground))
       .when(moving === f.id && this.overMove !== f.id, (el) => el.opacity(0.5))
       .when(Boolean(moving) && moving !== f.id && this.overMove === f.id, (el) => el.child(div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -1180,12 +1189,13 @@ export default class Spaces extends View {
       .on_mouse_move((_e, cx) => this.overHead(f.id, cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead(f.id, cx))
       .child(svg("mods/workspace-chrome/folder.svg").size(12).flex_none().text_color(color))
-      .child(div().flex_1().min_w(0).truncate().child(alias(f.name, this.hide).toUpperCase()))
+      .child(div().flex_1().min_w(0).truncate().child(alias(f.name, this.hide)))
       .when(Boolean(add), (el) => el.child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(6).tooltip(add.tip)
         .hover((st) => st.bg(t.selected).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.folder-new", "click"); run("space.new", add.args); })
         .child("+")))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1193,12 +1203,13 @@ export default class Spaces extends View {
   otherHead(members, folded, t) {
     const top = urgent(members);
     return h_flex().id("other-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === "other", (el) => el.bg(t.selected).text_color(t.foreground))
       .on_mouse_down("left", () => { this.moving = "other"; })
       .on_mouse_move((_e, cx) => this.overHead("other", cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead("other", cx))
-      .child(div().flex_1().child("OTHER"))
+      .child(div().flex_1().child("Other"))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1206,9 +1217,10 @@ export default class Spaces extends View {
   sshHead(members, folded, t) {
     const top = urgent(members);
     return h_flex().id("ssh-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
       .child(div().flex_1().child("SSH"))
+      .child(count(members, t))
       .child(chevron(folded, top, t));
   }
 
@@ -1293,22 +1305,6 @@ export default class Spaces extends View {
     return (!w.named && (this.titles.get(lead?.address) || telling(lead))) || alias(w.name, this.hide);
   }
 
-  tabDots(w, t) {
-    const agentOf = new Map((this.agentsOf.get(w.id) ?? []).map((a) => [a.tab, a]));
-    return h_flex().flex_none().items_center().text_size(10).text_color(t.dim)
-      .children(w.tabs.slice(0, 5).map((tab) => {
-        const a = agentOf.get(tab.id);
-        const claude = a && (a.app === "claude-code" || a.program?.key === "claude");
-        const home = this.homes[w.machine ?? ""];
-        const what = (this.panesOf.get(tab.id) ?? []).map((p) => [p.name ?? p.program?.name ?? p.mod ?? "Terminal", p.cwd && tilde(p.cwd, home)].filter(Boolean).join(" · "));
-        const session = a && [this.agentName(a), a.status !== "idle" && WORDS[a.status]].filter(Boolean).join(" · ");
-        const name = [tab.named ? tab.name : null, session || what.join("\n")].filter(Boolean).join(": ");
-        return div().id(`space-tab-${tab.id}`).p(2).tooltip(name)
-          .child(div().size(5).rounded(3).bg(claude ? CLAUDE : a ? t.accent : t.dim));
-      }))
-      .when(w.tabs.length > 5, (el) => el.child(div().pl(2).child(`+${w.tabs.length - 5}`)));
-  }
-
   // The git a row shows: on the shown space the focused terminal's, so it follows the tab.
   rowGit(r) {
     const f = r.w.active && this.idx.focused;
@@ -1316,47 +1312,31 @@ export default class Spaces extends View {
     return (here && this.git[here]) || r.g;
   }
 
-  // Branches the row shows besides the folder's: its own (rowGit), then its other agents'
-  // when they work elsewhere (a worktree). [{ branch, linked, ahead, behind, who: [names] }]
-  rowBranches(r, g) {
-    const out = [];
-    const add = (gi, who) => {
-      if (!gi?.branch || (!gi.linked && gi.branch === r.folderBranch)) return;
-      const same = out.find((b) => b.branch === gi.branch && b.top === gi.top);
-      if (same) return who && same.who.push(who);
-      out.push({ branch: gi.branch, top: gi.top, linked: gi.linked, ahead: gi.ahead, behind: gi.behind, who: who ? [who] : [] });
-    };
-    add(g, null);
-    if (g !== r.g) add(r.g, null);
-    for (const a of this.agentsOf.get(r.w.id) ?? []) {
-      add(this.git[this.idx.terms.get(a.address)], this.agentName(a) || "agent");
-    }
-    return out;
+  // An agent under its space's header: program icon, name, age since its last state change, status. A click shows it.
+  agentRow(a, t, now) {
+    const on = a.pane === this.idx.focused?.pane;
+    const pic = programIcon(a.program, t);
+    return h_flex().id(`space-agent-${a.address}`).h(26).px(6).gap(8).items_center().rounded(7).text_size(12.5).cursor_pointer()
+      .when(on, (el) => el.bg(t.raised))
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => { track("mh-spaces.sidebar.agent", "click"); run("agent.focus", { terminal: a.address }); })
+      .when(Boolean(pic), (el) => el.child(pic))
+      .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" && !on ? t.muted : t.foreground).child(this.agentName(a) || a.address))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(age(a.since, now)))
+      .child(statusOf(a, t));
   }
 
-  row(r, t) {
-    const { w, nested, indent } = r;
-    const g = this.rowGit(r);
-    const on = w.active;
+  // A space's card header, one line: where it runs (in its folder's color), its name, links. With one agent the
+  // header is that agent's row (the hover card names the space); with more, agentRow() draws them under it.
+  row(r, t, now) {
+    const { w } = r;
     const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = fillOf(color, t, darkOf(t));
-    const label = this.label(w);
-    const sign = mark(w.status, t, 14);
+    const fill = fillOf(colors[w.id] ?? "ansi6", t, darkOf(t));
     const mine = this.agentsOf.get(w.id) ?? [];
-    const crew = Object.entries(WORDS).filter(([st]) => st !== "idle")
-      .map(([st, word]) => [st, word, mine.filter((a) => a.status === st).length]).filter(([, , n]) => n);
-    const counts = mine.filter((a) => a.status !== "idle").length > 1 ? crew : [];
-    const repo = !r.folder && label !== alias(w.name, this.hide) ? alias(w.name, this.hide) : null;
-    const agents = mine.length > 1 ? `${mine.length} agents` : null;
-    // The folder header shows its checkout's branch: a row repeats a branch only when it is on another one (a worktree).
-    const branches = this.rowBranches(r, g);
-    const line = Boolean(repo || branches.length || agents);
-    // Whose move it is: what the row's lead agent waits on or did. Stale once it works again.
-    const lead = leadOf(mine);
-    const recap = lead && lead.status !== "working" ? this.recaps.get(lead.address) : null;
+    const one = mine.length === 1 ? mine[0] : null;
+    const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
+    const pic = one && programIcon(one.program, t);
     r.ports = this.ports.get(w.id) ?? [];
-    const height = 30 + (recap ? 19 : 0) + (line ? 18 : 0) + (counts.length ? 22 : 0) + (r.ports.length ? 22 : 0);
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
     // which covered the rows under this one. Ours stays open only over the row and the card itself.
@@ -1367,18 +1347,15 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .on_hover((over, cx) => { if (over) loadPrompts(this, w, cx); this.cardHover(w.id, over, cx); })
-      // Under a header, the title lines up with the folder's name (8 + 12 icon + 7 gap).
-      .pl(nested ? NEST : 8)
-      .pr(8)
-      .h(height)
+      .px(6)
+      .h(30)
       .flex_none()
-      // Two highlights (shown, hover) would merge into one block.
-      .mb(2)
-      .pt(6)
-      .gap(4)
-      .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .justify_center()
+      .rounded(7)
+      .text_size(12.5)
+      // When one of its agent rows has the focus, that row is lit instead: two lit blocks would merge.
+      .when(w.active && !(mine.length > 1 && mine.some((a) => a.pane === this.idx.focused?.pane)), (el) => el.bg(t.raised))
+      .hover((s) => s.bg(t.hover))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== w.id && this.over === w.id && this.files(this.pressed, r), (el) => el.border_1().border_color(t.accent))
       .on_mouse_down("left", () => {
@@ -1423,42 +1400,24 @@ export default class Spaces extends View {
       .on_mouse_down("right", () => this.menu(w))
       .child(
         h_flex()
-          .gap(9)
+          .gap(8)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
+          .child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim))
+          .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
-          .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_color(t.dim).child(svg("mods/workspace-chrome/server.svg").size(11))))
           .child(div().flex_1())
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
-          .when(w.tabs.length > 1, (el) => el.child(this.tabDots(w, t)))
-          .when(Boolean(sign), (el) => el.child(sign)),
+          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
+          // No agent row: the space's own status (a shell that finished or waits).
+          .when(!mine.length, (el) => el.child(mark(w.status, t, 12) ?? div())),
       )
-      .when(Boolean(recap), (el) => el.child(div().pl(indent).h(15).flex_none().min_w(0).truncate().text_size(11).text_color(lead.status === "blocked" ? t.muted : t.dim).child(recap)))
-      .when(line, (el) => el.child(h_flex().min_w(0).gap(5).items_center().pl(indent).text_size(11).text_color(t.dim)
-        .children([
-          repo && [div().flex_none().max_w(110).truncate().child(repo)],
-          ...branches.map((b, i) => [svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none(),
-            // Another agent's branch names who is on it; the row's own is in the card.
-            div().id(`space-branch-${w.id}-${i}`).min_w(0).flex_shrink(i ? 2 : 1).truncate().text_color(t.muted).child(alias(b.branch, this.hide))
-              .when(b.who.length > 0 && !this.hide, (el) => el.tooltip([`${b.branch}${b.linked ? " (worktree)" : ""}`, ...b.who].join("\n"))),
-            ...(b.ahead > 0 ? [div().flex_none().text_color(t.ansi2).child(`↑${b.ahead}`)] : []),
-            ...(b.behind > 0 ? [div().flex_none().text_color(t.ansi1).child(`↓${b.behind}`)] : [])]),
-          agents && [div().flex_none().child(agents)],
-        ].filter(Boolean).flatMap((part, i) => (i ? [div().flex_none().child("·"), ...part] : part)))))
-      .when(counts.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).children(counts.map(([st, word, n]) => chip(`${n} ${word}`, t[st])))))
-      // What the space's programs listen on; a click opens it in the browser.
-      .when(r.ports.length > 0, (el) => el.child(h_flex().gap(4).pl(indent).overflow_hidden().children(r.ports.slice(0, 5).map((port) =>
-        chip(`:${port}`, t.accent).id(`space-port-${w.id}-${port}`).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip(`Open http://localhost:${port}`)
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.port", "click"); browse(`http://localhost:${port}`)(cx); })))
-        .when(r.ports.length > 5, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${r.ports.length - 5}`)))))
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
         .when(open, (el) => el.content(div().absolute().left(0).top(-7)
-          .child(spaceCard(this, r, g, t).id(`space-card-body-${w.id}`).on_hover((over, cx) => this.cardHover(w.id, over, cx, "card"))))));
+          .child(spaceCard(this, r, this.rowGit(r), t).id(`space-card-body-${w.id}`).on_hover((over, cx) => this.cardHover(w.id, over, cx, "card"))))));
   }
 
   // The hover card's open state. Over a row: its card after 400 ms, or at once if one is showing (a wait there reads as lag).
@@ -1480,18 +1439,10 @@ export default class Spaces extends View {
     cx.spawn(async (cx) => { await cx.sleep(400); if (on.has(key)) show(id, cx); });
   }
 
-  // The folder checkout's branch on a faint tint of the folder's color, between its name and its spaces.
-  branchLine(id, branch, color, t) {
-    branch = alias(branch, this.hide);
-    return h_flex().id(`folder-branch-${id}`).h(24).flex_none().pl(NEST).pr(8).items_center().tooltip(branch)
-      .child(h_flex().min_w(0).h(18).px(6).gap(4).items_center().rounded(6).bg(color.slice(0, 7) + "14").text_size(10.5).text_color(t.muted)
-        .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none().text_color(color))
-        .child(div().min_w(0).truncate().child(branch)));
-  }
 
   // A small line that folds what is under it: "+3 more" under a session's own lines.
-  foldLine(id, text, open, { nested, indent }, t, toggle) {
-    return h_flex().id(`fold-${id}`).h(22).flex_none().pl((nested ? NEST : 8) + indent).pr(8).gap(6).items_center().rounded(6).cursor_pointer()
+  foldLine(id, text, open, t, toggle) {
+    return h_flex().id(`fold-${id}`).h(22).flex_none().px(6).gap(6).items_center().rounded(6).cursor_pointer()
       .text_size(11).text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(toggle)
@@ -1507,11 +1458,11 @@ export default class Spaces extends View {
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
   // Three at most, then "+N more": a busy session must not push the list off the screen.
   runningRows(r, t) {
-    const { w, nested, indent } = r;
+    const { w } = r;
     const items = this.runningOf(w);
     const more = items.length > 4;
     const open = more && this.runOpen?.has(w.id);
-    const line = !more ? [] : [this.foldLine(`running-${w.id}`, open ? "fewer" : `+${items.length - 3} more`, open, r, t, (_e, cx) => {
+    const line = !more ? [] : [this.foldLine(`running-${w.id}`, open ? "fewer" : `+${items.length - 3} more`, open, t, (_e, cx) => {
       track("mh-spaces.sidebar.running-fold", "click");
       this.runOpen ??= new Set();
       open ? this.runOpen.delete(w.id) : this.runOpen.add(w.id);
@@ -1522,9 +1473,7 @@ export default class Spaces extends View {
       const branch = alias(namedBranch(sub?.branch), this.hide);
       return h_flex()
       .id(`space-running-${w.id}-${i}`)
-      // The title's left edge: the row's padding, plus the icon and its gap when shown.
-      .pl((nested ? NEST : 8) + indent)
-      .pr(8)
+      .px(6)
       .h(22)
       .flex_none()
       .gap(6)
@@ -1534,7 +1483,9 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
       .on_click((_e, cx) => this.follow(w, it, cx))
-      .child(div().flex_none().w(10).text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
+      // A shell: the terminal mark; a subagent: its agent's program icon, faded.
+      .child(it.kind === "shell" ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim)
+        : div().flex_none().opacity(0.6).child(programIcon((this.agentsOf.get(w.id) ?? []).find((a) => a.address === it.owner)?.program, t) ?? div().size(12)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
       .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
         .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
