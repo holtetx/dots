@@ -121,9 +121,9 @@ const mix = (c, bg) => {
 };
 // A row under a card's header on its tree line: down from the row above, a tick to this one, on down unless last.
 // The line runs under the header's machine icon (its center, 12 px in).
-const treeRow = (el, h, last, color) => h_flex().relative().flex_none().pl(14)
+const treeRow = (el, h, last, color) => h_flex().relative().flex_none().pl(16)
   .child(div().absolute().left(11.25).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
-  .child(div().absolute().left(11.25).top(h / 2 - 0.75).w(7).h(1.5).bg(color))
+  .child(div().absolute().left(11.25).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
   .child(el.flex_1().min_w(0));
 // The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
@@ -1478,7 +1478,9 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
       .on_click((_e, cx) => this.follow(w, it, cx))
-      .child(div().flex_none().w(10).text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
+      // A shell: the terminal mark; a subagent: its agent's program icon, faded.
+      .child(it.kind === "shell" ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim)
+        : div().flex_none().opacity(0.6).child(programIcon((this.agentsOf.get(w.id) ?? []).find((a) => a.address === it.owner)?.program, t) ?? div().size(12)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
       .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
         .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
