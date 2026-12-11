@@ -113,8 +113,6 @@ const rootOf = (g) => {
 // When an agent in the space last changed state (0: not since Herdr started).
 const activity = (w) => Math.max(0, ...w.tabs.map((t) => t.changed_at ?? 0));
 const URGENT = { blocked: 3, done: 2, working: 1 };
-// The folder's checkout branch sits this far in under its name.
-const NEST = 14;
 // A folder color 60/40 over the chrome, solid: tree lines that overlap where rows meet do not show it.
 const mix = (c, bg) => {
   const rgb = (x) => (/^#[0-9a-f]{6}/i.test(x ?? "") ? [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)) : null);
@@ -122,9 +120,10 @@ const mix = (c, bg) => {
   return a && b ? "#" + a.map((v, i) => Math.round(v * 0.6 + b[i] * 0.4).toString(16).padStart(2, "0")).join("") : c;
 };
 // A row under a card's header on its tree line: down from the row above, a tick to this one, on down unless last.
-const treeRow = (el, h, last, color) => h_flex().relative().flex_none().pl(16)
-  .child(div().absolute().left(8).top(-2).w(1.5).bg(color).when(last, (d) => d.h(h / 2 + 2.75)).when(!last, (d) => d.bottom(0)))
-  .child(div().absolute().left(8).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
+// The line runs under the header's machine icon (its center, 12 px in).
+const treeRow = (el, h, last, color) => h_flex().relative().flex_none().pl(14)
+  .child(div().absolute().left(11.25).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
+  .child(div().absolute().left(11.25).top(h / 2 - 0.75).w(7).h(1.5).bg(color))
   .child(el.flex_1().min_w(0));
 // The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
@@ -140,12 +139,6 @@ const parsedRunning = (text) => {
 };
 // A section's fold mark; folded, it takes the most urgent status's color.
 const chevron = (folded, top, t) => svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none().when(Boolean(folded && top), (el) => el.text_color(t[top]));
-// The branch a folder's checkout is on: the one most of its spaces (not worktrees) share.
-const checkoutBranch = (rows) => {
-  const n = {};
-  for (const r of rows) if (r.g?.branch && !r.g.linked) n[r.g.branch] = (n[r.g.branch] ?? 0) + 1;
-  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] ?? null;
-};
 
 
 // The agent a row goes by: its most urgent one.
@@ -1115,11 +1108,9 @@ export default class Spaces extends View {
     };
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
-      const branch = checkoutBranch(members);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       for (const r of members) r.line = color;
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      if (!collapsed && branch && !folded.has(f.id)) out.push(this.branchLine(f.id, branch, color, t));
       rows(members, folded.has(f.id));
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
@@ -1177,7 +1168,7 @@ export default class Spaces extends View {
     const to = list.findIndex((x) => x.id === f.id);
     const add = this.hoverHead === f.id ? this.newIn(f) : null;
     return h_flex().id(`folder-${f.id}`).relative().h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === f.id, (el) => el.bg(t.selected).text_color(t.foreground))
       .when(moving === f.id && this.overMove !== f.id, (el) => el.opacity(0.5))
       .when(Boolean(moving) && moving !== f.id && this.overMove === f.id, (el) => el.child(div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -1195,12 +1186,13 @@ export default class Spaces extends View {
       .on_mouse_move((_e, cx) => this.overHead(f.id, cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead(f.id, cx))
       .child(svg("mods/workspace-chrome/folder.svg").size(12).flex_none().text_color(color))
-      .child(div().flex_1().min_w(0).truncate().child(alias(f.name, this.hide).toUpperCase()))
+      .child(div().flex_1().min_w(0).truncate().child(alias(f.name, this.hide)))
       .when(Boolean(add), (el) => el.child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(6).tooltip(add.tip)
         .hover((st) => st.bg(t.selected).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.folder-new", "click"); run("space.new", add.args); })
         .child("+")))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
       .child(chevron(folded, top, t));
   }
 
@@ -1208,12 +1200,13 @@ export default class Spaces extends View {
   otherHead(members, folded, t) {
     const top = urgent(members);
     return h_flex().id("other-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === "other", (el) => el.bg(t.selected).text_color(t.foreground))
       .on_mouse_down("left", () => { this.moving = "other"; })
       .on_mouse_move((_e, cx) => this.overHead("other", cx))
       .on_mouse_up("left", (_e, cx) => this.upOnHead("other", cx))
-      .child(div().flex_1().child("OTHER"))
+      .child(div().flex_1().child("Other"))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
       .child(chevron(folded, top, t));
   }
 
@@ -1221,9 +1214,10 @@ export default class Spaces extends View {
   sshHead(members, folded, t) {
     const top = urgent(members);
     return h_flex().id("ssh-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
       .child(div().flex_1().child("SSH"))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : ""))
       .child(chevron(folded, top, t));
   }
 
@@ -1440,14 +1434,6 @@ export default class Spaces extends View {
     cx.spawn(async (cx) => { await cx.sleep(400); if (on.has(key)) show(id, cx); });
   }
 
-  // The folder checkout's branch on a faint tint of the folder's color, between its name and its spaces.
-  branchLine(id, branch, color, t) {
-    branch = alias(branch, this.hide);
-    return h_flex().id(`folder-branch-${id}`).h(24).flex_none().pl(NEST).pr(8).items_center().tooltip(branch)
-      .child(h_flex().min_w(0).h(18).px(6).gap(4).items_center().rounded(6).bg(color.slice(0, 7) + "14").text_size(10.5).text_color(t.muted)
-        .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none().text_color(color))
-        .child(div().min_w(0).truncate().child(branch)));
-  }
 
   // A small line that folds what is under it: "+3 more" under a session's own lines.
   foldLine(id, text, open, t, toggle) {
