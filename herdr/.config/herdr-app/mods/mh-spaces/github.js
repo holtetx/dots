@@ -264,12 +264,11 @@ export const open = (url, cx) => /^https:\/\//.test(url ?? "") && cx.spawn(async
 const iconOf = (it, s) => s?.icon ?? (it.kind === "issue" ? GH["issue-open"].icon : GH.open.icon);
 export const colorOf = (s, t) => (s ? s.color[darkOf(t) ? 1 : 0] : t.dim);
 
-// The icon, with a yellow square when there's news, and the lead PR's review and CI after it.
-function marks(el, it, s, news, t) {
+// The icon, and the lead PR's review and CI after it.
+function marks(el, it, s, t) {
   const review = reviewOf(it), ci = ciOf(it);
   return el
-    .child(div().relative().flex_none().child(svg(iconOf(it, s)).size(11))
-      .when(news, (d) => d.child(div().absolute().top(-2).right(-3).size(4).bg(t.ansi3))))
+    .child(div().flex_none().child(svg(iconOf(it, s)).size(11)))
     .when(Boolean(review), (el) => el.child(div().flex_none().text_color(colorOf(review, t)).child(svg(review.icon).size(10))))
     .when(Boolean(ci), (el) => el.child(div().flex_none().text_color(colorOf(ci, t)).child(svg(ci.icon).size(10))));
 }
@@ -289,7 +288,7 @@ export function badge(url, items, unread, t, id) {
     .tooltip(tipOf(it, s, unread))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.badge", "click"); markRead([it]); open(url, cx); })
-    .map((el) => marks(el, it, s, Boolean(unreadOf(it, unread)), t))
+    .map((el) => marks(el, it, s, t))
     .child(String(it.key ?? it.number ?? "?"));
 }
 
@@ -325,7 +324,7 @@ export function kinds(urls, items, unread, t, id, many) {
           markRead([it]);
           open(lead, cx);
         })
-        .map((el) => marks(el, it, s, g.some((u) => unreadOf(its[u], unread)), t))
+        .map((el) => marks(el, it, s, t))
         .when(g.length > 1, (el) => el.child(String(g.length)));
     }));
 }

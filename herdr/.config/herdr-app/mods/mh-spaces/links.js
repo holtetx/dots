@@ -315,7 +315,6 @@ export function linkRender(view) {
         ...stateMarks(t),
         [svg("mods/workspace-chrome/check.svg").size(10).text_color(GREEN[dark ? 1 : 0]), "after the icon: approved"],
         [svg("mods/mh-spaces/file-diff.svg").size(10).text_color(RED[dark ? 1 : 0]), "after the icon: changes requested"],
-        [div().relative().child(svg(GH.open.icon).size(11).text_color(t.dim)).child(div().absolute().top(-2).right(-3).size(4).bg(t.ansi3)), "new activity since you last opened it"],
         [div().opacity(0.5).text_size(11).text_color(t.dim).child("hidden · branch"), "hidden from the sidebar"],
       ]],
     ])));
