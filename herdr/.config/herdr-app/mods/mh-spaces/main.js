@@ -120,10 +120,10 @@ const mix = (c, bg) => {
   return a && b ? "#" + a.map((v, i) => Math.round(v * 0.6 + b[i] * 0.4).toString(16).padStart(2, "0")).join("") : c;
 };
 // A row under a card's header on its tree line: down from the row above, a tick to this one, on down unless last.
-// The line runs under the header's machine icon (its center, 12 px in).
-const treeRow = (el, h, last, color) => h_flex().relative().flex_none().pl(16)
-  .child(div().absolute().left(11.25).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
-  .child(div().absolute().left(11.25).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
+// The line runs under the header's machine icon: its center is 12 px in, `x` more after the letter tile.
+const treeRow = (el, h, last, color, x) => h_flex().relative().flex_none().pl(16 + x)
+  .child(div().absolute().left(11.25 + x).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
+  .child(div().absolute().left(11.25 + x).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
   .child(el.flex_1().min_w(0));
 // The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
@@ -228,6 +228,8 @@ export default class Spaces extends View {
     cx.timer.every(4000, (cx) => window()?.visible !== false && this.refreshSubs(cx));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => window()?.visible !== false && this.refreshMachines(cx));
+    // The agents' ages ("5m") change with no event to redraw on.
+    cx.timer.every(30000, (cx) => window()?.visible !== false && cx.notify());
     // Since mh-spaces is focusable, Herdr gives its commands only to a copy with the keyboard: keys go to mh-tabs, which hands them on.
     this.commandAt = shared("spaces.command")?.at; // a reload must not run the last one again
     // Refresh only when the refs could have changed (see `due`).
@@ -1075,6 +1077,7 @@ export default class Spaces extends View {
     // A space on a card: a faint tint of its folder's color, edged in it (all of it while shown). Its header,
     // then, with two or more agents, a row per agent, then its running subagents and shells, on tree lines.
     const now = Date.now();
+    const tileX = pref("icon") !== "hidden" ? 26 : 0; // the letter tile (18) and its gap (8)
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
       const tint = (r.line ?? t.foreground).slice(0, 7);
@@ -1083,7 +1086,7 @@ export default class Spaces extends View {
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t).map((el) => [el, 22])];
       return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).rounded(10).flex_none().mt(6).p(3)
         .child(this.row(r, t, now))
-        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input)))];
+        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX)))];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
@@ -1407,7 +1410,9 @@ export default class Spaces extends View {
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .child(div().flex_1())
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
-          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t))),
+          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
+          // No agent row: the space's own status (a shell that finished or waits).
+          .when(!mine.length, (el) => el.child(mark(w.status, t, 12) ?? div())),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
