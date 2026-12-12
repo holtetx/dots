@@ -77,9 +77,11 @@ function testToast() {
 
 // When the shown space closes, Herdr picks another by its own history. Show the
 // one below it in the sidebar instead (the one above when it was last), from the
-// order the sidebar had before the close. A remote space whose machine dropped
-// was not closed: it comes back with the connection, so it is left to Herdr.
-let before = { space: null, order: [], machine: null };
+// order the sidebar had before the close. Its own folder is emptied first: the
+// spaces below it there, then those above, and only then the next folder.
+// A remote space whose machine dropped was not closed: it comes back with the
+// connection, so it is left to Herdr.
+let before = { space: null, order: [], groups: {}, machine: null };
 function followClose(all, active) {
   let next;
   const gone = before.space && !all.some((s) => s.id === before.space);
@@ -87,9 +89,11 @@ function followClose(all, active) {
   if (closed) {
     const ids = new Set(all.map((s) => s.id));
     const i = before.order.indexOf(before.space);
-    if (i >= 0) next = [...before.order.slice(i + 1), ...before.order.slice(0, i).reverse()].find((id) => ids.has(id));
+    const group = before.groups[before.space];
+    const near = i >= 0 ? [...before.order.slice(i + 1), ...before.order.slice(0, i).reverse()].filter((id) => ids.has(id)) : [];
+    next = (group && near.find((id) => before.groups[id] === group)) ?? near[0];
   }
-  before = active ? { space: active, order: spaceOrder(all), machine: all.find((s) => s.id === active).machine } : { space: null, order: [], machine: null };
+  before = active ? { space: active, order: spaceOrder(all), groups: shared("spaces.groups") ?? {}, machine: all.find((s) => s.id === active).machine } : { space: null, order: [], groups: {}, machine: null };
   if (next && next !== active) {
     track("mh-tabs.close.follow", "auto");
     run("space.select", { id: next });

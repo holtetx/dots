@@ -1057,7 +1057,8 @@ export default class Spaces extends View {
 
   // Folders, each with its spaces (folded: only the shown one), then Other, SSH and machines
   // that need you. Publishes the order next/prev and ctrl-1..9 go by
-  // (shared("spaces.order")) and every space in list order (shared("spaces.listed")).
+  // (shared("spaces.order")), every space in list order (shared("spaces.listed")) and the
+  // folder each is under (shared("spaces.groups"): id -> folder id, "other" or "ssh").
   grouped(t, collapsed) {
     const sp = spaces();
     const ps = panes();
@@ -1084,6 +1085,7 @@ export default class Spaces extends View {
     const out = [];
     const order = [];
     const listed = [];
+    const groups = {};
     const hidden = new Set();
     // A space on a card: a faint tint of its folder's color, edged in it (all of it while shown). Its header,
     // then, with two or more agents, a row per agent, then its running subagents and shells, on tree lines.
@@ -1106,10 +1108,11 @@ export default class Spaces extends View {
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
-    const rows = (members, shut) => {
+    const rows = (members, shut, group) => {
       for (const r of members) {
         Object.assign(r, { calm: calm(r) });
         listed.push(r.w.id);
+        groups[r.w.id] = group;
         if (shut && !r.w.active) {
           hidden.add(r.w.id);
           continue;
@@ -1126,16 +1129,16 @@ export default class Spaces extends View {
       const treeLine = mix(color, t.chrome);
       for (const r of members) Object.assign(r, { line: color, treeLine });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      rows(members, folded.has(f.id));
+      rows(members, folded.has(f.id), f.id);
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
     if (this.filed && (tree.other.length || dragging)) {
       out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
-      rows(tree.other, folded.has("other"));
-    } else rows(tree.other, false);
+      rows(tree.other, folded.has("other"), "other");
+    } else rows(tree.other, false, "other");
     if (tree.ssh.length) {
       out.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
-      rows(tree.ssh, folded.has("ssh"));
+      rows(tree.ssh, folded.has("ssh"), "ssh");
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
@@ -1143,7 +1146,7 @@ export default class Spaces extends View {
     // A row that went away under the pointer (folded, closed, the rail) never says "left": its card would stay open.
     if (this.card && !drawnIds.has(this.card)) this.card = null;
     for (const k of this.cardOver) if (!drawnIds.has(k.slice(k.indexOf(":") + 1))) this.cardOver.delete(k);
-    for (const [key, value] of [["spaces.order", order], ["spaces.listed", listed]]) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? [])) setShared(key, value);
+    for (const [key, value] of [["spaces.order", order], ["spaces.listed", listed], ["spaces.groups", groups]]) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? [])) setShared(key, value);
     return out;
   }
 
