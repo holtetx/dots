@@ -16,7 +16,8 @@ trap 'kill $busy 2>/dev/null; rm -rf "$tmp" "/private/tmp/claude-$(id -u)/$sessi
 mkdir -p "$tmp/.local/bin" "$tasks"
 touch "$tasks/t1.output"
 printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/hc.args"\n' "$tmp" >"$tmp/.local/bin/hc"
-printf '#!/bin/sh\necho %s\n' "$busy" >"$tmp/.local/bin/lsof"
+# lsof -F pa: each "pid access" pair in $LSOF holds the file; by default $busy writes it.
+printf '#!/bin/sh\nset -- ${LSOF:-%s w}\nwhile [ $# -ge 2 ]; do printf "p%%s\\nf1\\na%%s\\n" "$1" "$2"; shift 2; done\n' "$busy" >"$tmp/.local/bin/lsof"
 chmod +x "$tmp/.local/bin/"*
 
 run() { HOME="$tmp" HC_TERMINAL_ID="$session" bash "$hook"; }
@@ -79,4 +80,12 @@ jq -nc --arg s "$session" '{hook_event_name: "PostToolUse", tool_name: "Monitor"
 jq -e --arg f "$tasks/m1.output" 'any(.[]; .kind == "monitor" and .name == "CI on #12" and .detail == "gh pr checks 12 --watch" and .file == $f and .task == "m1" and (.until | type == "number"))' <<<"$(label)" >/dev/null || fail "monitor label: $(label)"
 jq -nc '{hook_event_name: "PostToolUse", tool_name: "TaskStop", tool_input: {task_id: "m1"}, tool_response: {}}' | run
 jq -e 'all(.[]; .kind != "monitor")' <<<"$(label)" >/dev/null || fail "monitor stop: $(label)"
+# A foreground command Claude Code moved to the background (a message came in while it ran): no run_in_background.
+touch "$tasks/t2.output"
+jq -nc --arg s "$session" '{hook_event_name: "PostToolUse", session_id: $s, cwd: "/", tool_input: {command: "sleep 31", description: "Wait for checks"}, tool_response: {backgroundTaskId: "t2", backgroundedToDeliverMessage: true}}' | run
+jq -e --arg f "$tasks/t2.output" 'any(.[]; .kind == "shell" and .name == "Wait for checks" and .file == $f)' <<<"$(label)" >/dev/null || fail "moved shell label: $(label)"
+# A finished shell whose file only a reader still holds (a peek following it) is not listed.
+touch "$tasks/t3.output"
+jq -nc --arg s "$session" '{hook_event_name: "PostToolUse", session_id: $s, cwd: "/", tool_input: {command: "true", description: "Done already"}, tool_response: {backgroundTaskId: "t3"}}' | LSOF="$busy r" run
+jq -e 'all(.[]; .name != "Done already")' <<<"$(label)" >/dev/null || fail "finished shell listed: $(label)"
 echo ok

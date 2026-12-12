@@ -9,6 +9,12 @@ dir="$HOME/.cache/herdr-claude"
 run="$dir/$HC_TERMINAL_ID.running"
 
 safe() { case "$1" in "" | */* | .*) return 1 ;; esac; }
+# The claude process this hook runs under: the first ancestor named claude (empty if none).
+claude_pid() {
+  local p=$PPID
+  while [ "${p:-1}" -gt 1 ] && [ "$(ps -o comm= -p "$p" 2>/dev/null | sed 's|.*/||')" != claude ]; do p=$(ps -o ppid= -p "$p" | tr -d ' '); done
+  [ "${p:-1}" -gt 1 ] && echo "$p"
+}
 
 relabel() {
   # Parallel tool calls run hooks together: the lock stops an older list from overwriting a newer one.
@@ -155,8 +161,7 @@ PostToolUse)
     out=$(task_out "$task" "$session")
     # Its shell: a child of our claude, running `bash -c … eval '<command>'`; found by the command's first line
     # up to its first quote (eval quotes the rest). ponytail: a text match, not a pid Claude Code gives us.
-    me=$PPID
-    while [ "${me:-1}" -gt 1 ] && [ "$(ps -o comm= -p "$me" 2>/dev/null | sed 's|.*/||')" != claude ]; do me=$(ps -o ppid= -p "$me" | tr -d ' '); done
+    me=$(claude_pid)
     needle=$(jq -r '.tool_input.command // "" | split("\n")[0] | split("\u0027")[0] | .[0:80]' <<<"$input")
     pids=""
     if [ "${me:-1}" -gt 1 ] && [ ${#needle} -ge 8 ]; then
@@ -185,11 +190,16 @@ PostToolUse)
     nohup bash "${BASH_SOURCE[0]}" --watch-flow "$run" "$rid" "$dir/journal.jsonl" "$result" "$task" "$session" </dev/null >/dev/null 2>&1 &
     exit 0
   fi
-  { read -r task; read -r session; } < <(jq -r 'if .tool_input.run_in_background == true then (.tool_response.backgroundTaskId // "") else "" end, (.session_id // "")' <<<"$input")
+  # A background shell: started there (run_in_background), or moved there while it ran (ctrl-b, or Claude Code
+  # backgrounding it so a message sent mid-run can reach the agent). Either way the result has a backgroundTaskId.
+  { read -r task; read -r session; } < <(jq -r '(.tool_response.backgroundTaskId? // ""), (.session_id // "")' <<<"$input")
   safe "$task" && safe "$session" || exit 0
-  # The shell and its command hold the task's output file open while they run.
+  # The shell and its command hold the task's output file open for writing while they run. Not readers (a peek
+  # following it) and not claude itself, which may write the output of a shell it moved to the background: either
+  # would keep a finished shell listed.
   out=$(task_out "$task" "$session")
-  pids=$([ -f "$out" ] && lsof -t "$out" 2>/dev/null | tr '\n' ' ')
+  me=$(claude_pid)
+  pids=$([ -f "$out" ] && lsof -F pa "$out" 2>/dev/null | awk -v me="$me" '/^p/ { p = substr($0, 2) } /^a[wu]/ && p != me { print p }' | sort -u | tr '\n' ' ')
   [ -n "$pids" ] || exit 0
   # `cmd > log` leaves the task output empty: follow the last stdout redirect's file instead.
   # ponytail: regex, not a shell parser; quoted paths or `tee` aren't followed.
