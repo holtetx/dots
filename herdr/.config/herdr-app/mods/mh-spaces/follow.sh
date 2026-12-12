@@ -15,7 +15,8 @@ esc() {
   read -rsn5 -t 1 _
   return 1
 }
-running() { hc get "$owner" --json 2>/dev/null | jq -e --arg f "$file" '.labels["claude.running"] // "[]" | fromjson | any(.file == $f)' >/dev/null 2>&1; }
+# Whether $file (or workflow run $rid) is still listed in the owner's claude.running label.
+running() { hc get "$owner" --json 2>/dev/null | jq -e --arg f "$file" --arg r "${rid:-}" '.labels["claude.running"] // "[]" | fromjson | any(.file == $f or ($r != "" and .run == $r))' >/dev/null 2>&1; }
 
 # A workflow run: the journal names its agents and phases, the script (…/<session>/workflows/scripts/*-<run>.js) its
 # name, description and phase order, each agent's transcript its start time and last tool call.
@@ -25,9 +26,11 @@ if [ "${file##*/}" = journal.jsonl ]; then
   # The run's entry names its script: a re-run (Workflow {scriptPath}) keeps the first run's file and name.
   script=$(hc get "$owner" --json 2>/dev/null | jq -r --arg f "$file" '.labels["claude.running"] // "[]" | fromjson | map(select(.file == $f)) | first.script // empty' 2>/dev/null)
   [ -f "$script" ] || script=$(ls "$session"/workflows/scripts/*-"$rid".js 2>/dev/null | head -1)
-  flowing() { hc get "$owner" --json 2>/dev/null | jq -e --arg f "$file" --arg r "$rid" '.labels["claude.running"] // "[]" | fromjson | any(.file == $f or .run == $r)' >/dev/null 2>&1; }
   meta() { [ -n "$script" ] && grep -m1 -oE "^[[:space:]]*$1:[[:space:]]*['\"\`].*['\"\`]" "$script" | sed -E "s/^[^:]*:[[:space:]]*['\"\`]//; s/['\"\`],?[[:space:]]*\$//"; }
-  phases=$([ -n "$script" ] && awk '/phases[[:space:]]*:[[:space:]]*\[/{on=1} on{print} on&&/\]/{exit}' "$script" | grep -oE "title:[[:space:]]*['\"\`][^'\"\`]*" | sed -E "s/title:[[:space:]]*['\"\`]//")
+  # The phases array, its brackets counted as phasesOf in flows.js does, then its titles.
+  phases=$([ -n "$script" ] && awk '!on { i = match($0, /phases[[:space:]]*:[[:space:]]*\[/); if (!i) next; on = 1; $0 = substr($0, i) }
+    { for (k = 1; k <= length($0); k++) { c = substr($0, k, 1); if (c == "[") d++; else if (c == "]" && --d == 0) { print substr($0, 1, k); exit } } print }' "$script" |
+    grep -oE "title:[[:space:]]*['\"\`][^'\"\`]*" | sed -E "s/title:[[:space:]]*['\"\`]//")
   name=$(meta name) desc=$(meta description)
   ago() { local s=$1; [ "$s" -lt 60 ] && echo "${s}s" && return; [ "$s" -lt 3600 ] && echo "$((s / 60))m$((s % 60))s" && return; echo "$((s / 3600))h$((s % 3600 / 60))m"; }
   draw() {
@@ -35,11 +38,12 @@ if [ "${file##*/}" = journal.jsonl ]; then
     cols=$(tput cols 2>/dev/null || echo 100) now=$(date +%s)
     printf '\033[H\033[1m⧉ %s\033[0m\033[K\n' "${name:-$rid}"
     [ -n "$desc" ] && printf '\033[2m%s\033[0m\033[K\n' "${desc:0:$cols}"
-    # The agents: id, label, phase, state (the last journal line about each, in start order).
-    agents=$(jq -rs '[.[] | select(.agentId)] | group_by(.agentId) | map({id: .[0].agentId, label: (map(.label // empty) | first // .[0].agentId), phase: (map(.phase // empty) | first // ""), state: (last.type)}) | sort_by(.id as $i | $i) | .[] | [.id, .label, .phase, .state] | @tsv' "$file" 2>/dev/null)
-    # In start order, not id order: the journal's order of first mention.
-    order=$(jq -r 'select(.agentId) | .agentId' "$file" 2>/dev/null | awk '!seen[$0]++')
-    cur=$(jq -r 'select(.agentId and .phase) | .phase' "$file" 2>/dev/null | tail -1)
+    # One pass (journalOf in flows.js): the phase the newest agent is in, then each agent in start order as
+    # id, label, phase, state (the type of its last line). jq objects keep insertion order.
+    agents=$(jq -Rrn 'reduce (inputs | fromjson? | select(.agentId)) as $e ({}; .[$e.agentId] |= ((. // {id: $e.agentId, label: $e.agentId, phase: ""})
+      | if $e.label then .label = $e.label else . end | if $e.phase then .phase = $e.phase else . end | .state = $e.type))
+      | [.[]] | (last.phase // ""), (.[] | [.id, .label, .phase, .state] | @tsv)' "$file" 2>/dev/null)
+    cur=$(head -1 <<<"$agents")
     if [ -n "$phases" ]; then
       line="" past=1
       while IFS= read -r p; do
@@ -51,25 +55,26 @@ if [ "${file##*/}" = journal.jsonl ]; then
     fi
     printf '\033[K\n'
     local last_phase=""
-    while IFS= read -r id; do
+    while IFS=$'\t' read -r id label phase state; do
       [ -n "$id" ] || continue
-      IFS=$'\t' read -r _ label phase state <<<"$(grep -m1 "^$id	" <<<"$agents")"
       i=$((i + 1)); ids+=("$id")
       [ "$phase" != "$last_phase" ] && printf '\033[1m%s\033[0m\033[K\n' "$(tr '[:lower:]' '[:upper:]' <<<"${phase:-AGENTS}")" && last_phase=$phase
       t="$rdir/agent-$id.jsonl"
-      start=$(head -1 "$t" 2>/dev/null | jq -r '.timestamp // empty' 2>/dev/null)
-      since=""; [ -n "$start" ] && since=$(date -j -u -f "%Y-%m-%dT%H:%M:%S" "${start%%.*}" +%s 2>/dev/null)
-      if [ "$state" = started ]; then
+      # Ended only on END's types (flows.js): ✓ for a success, ✗ for the rest; any other line, still running.
+      case "$state" in result | completed | complete | finished | done) end=ok ;; failed | error | errored | cancelled | canceled | stopped | killed | aborted) end=bad ;; *) end="" ;; esac
+      if [ -z "$end" ]; then
+        start=$(head -1 "$t" 2>/dev/null | jq -r '.timestamp // empty' 2>/dev/null)
+        since=""; [ -n "$start" ] && since=$(date -j -u -f "%Y-%m-%dT%H:%M:%S" "${start%%.*}" +%s 2>/dev/null)
         mark=$'\033[34m◌\033[0m' took=$([ -n "$since" ] && ago $((now - since)))
         what=$(tail -c 40000 "$t" 2>/dev/null | jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .name + " " + ((.input.description // .input.command // .input.file_path // .input.pattern // "") | tostring | gsub("\\s+"; " "))' 2>/dev/null | tail -1)
       else
-        case "$state" in result | completed | complete | finished | done) mark=$'\033[32m✓\033[0m' ;; *) mark=$'\033[31m✗\033[0m' ;; esac
+        mark=$([ $end = ok ] && echo $'\033[32m✓\033[0m' || echo $'\033[31m✗\033[0m')
         took=$state what=""
       fi
       n=$([ $i -le 9 ] && echo $i || echo " ")
       row=$(printf '  %s %s %-24s %8s  ' "$n" "$mark" "${label:0:24}" "$took")
       printf '%s\033[2m%s\033[0m\033[K\n' "$row" "${what:0:$((cols - 44 > 0 ? cols - 44 : 0))}"
-    done <<<"$order"
+    done < <(tail -n +2 <<<"$agents")
     [ $i = 0 ] && printf '\033[2m  no agents yet\033[0m\033[K\n'
     printf '\033[K\n\033[2m%s\033[0m\033[K\033[J' "$1"
     shown=("${ids[@]}")
@@ -78,10 +83,16 @@ if [ "${file##*/}" = journal.jsonl ]; then
   trap 'printf "\033[?25h"' EXIT
   printf '\033[2J'
   while :; do
-    alive=1; flowing || alive=0
+    alive=1; running || alive=0
     draw "$([ $alive = 1 ] && echo '1-9 follow an agent · esc close' || echo '[finished] 1-9 follow an agent · any other key closes')"
     k=""
-    read -rsn1 -t 2 k
+    # A timeout redraws (a finished run's peek stays 10 min for 1-9); a key is handled below.
+    # bash 3.2's read gives 1 on a timeout as on a closed input: no terminal means closed.
+    if ! read -rsn1 -t 2 k; then
+      [ -t 0 ] || exit 0
+      [ $alive = 0 ] && idle=$((${idle:-0} + 1)) && [ $idle -ge 300 ] && exit 0
+      continue
+    fi
     case "$k" in
     [1-9])
       id=${shown[$((k - 1))]:-}
@@ -93,7 +104,6 @@ if [ "${file##*/}" = journal.jsonl ]; then
       [ "$rest" = $'\e' ] && exit 0
       read -rsn5 -t 1 _
       ;;
-    "") [ $alive = 0 ] && { read -rsn1 -t 600 _; exit 0; } ;;
     *) [ $alive = 0 ] && exit 0 ;;
     esac
   done

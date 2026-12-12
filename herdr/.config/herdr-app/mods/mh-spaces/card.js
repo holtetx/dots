@@ -101,8 +101,9 @@ export function spaceCard(view, r, g, t) {
         .child(div().w(12).flex_none().text_color(t.dim).child(sign))
         .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(x.file)?.name ?? x.name))
         .when(x.kind === "workflow", (el) => el.child(div().flex_none().max_w(170).truncate().text_color(t.dim).child(view.flowWords(x))))
-        .when(Boolean(x.detail) && x.kind === "agent" && !x.run, (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(x.file)?.branch), view.hide) ?? x.detail)))
-        .when(Boolean(x.run) && x.kind === "agent", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(x.file)?.branch), view.hide) ?? view.subs?.get(x.file)?.phase ?? x.phase ?? "")));
+        // An agent's branch, else a workflow agent's phase or a subagent's type.
+        .when(x.kind === "agent" && Boolean(x.run || x.detail), (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim)
+          .child(alias(namedBranch(view.subs?.get(x.file)?.branch), view.hide) ?? (x.run ? view.subs?.get(x.file)?.phase ?? x.phase ?? "" : x.detail))));
       if (it.kind !== "workflow") return [line(it, `card-running-${w.id}-${i}`, it.kind === "shell" ? "$" : it.kind === "monitor" ? "◷" : "↳", false)];
       // A workflow run: its line, what it does and its phases, then its agents.
       const steps = view.flowSteps(it);

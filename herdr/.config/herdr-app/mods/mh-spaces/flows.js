@@ -2,7 +2,7 @@
 // journal.jsonl, script}) and its agents ({kind: "agent", run, phase}), from hooks/herdr-activity.sh.
 // Not GitHub's workflows (workflows.js). No Herdr imports: tested in flows.test.mjs.
 
-// Journal lines that end an agent (with agentId) or the run (without). Keep in step with flow_ended in the hook.
+// Journal lines that end an agent. Keep in step with --watch-flow in hooks/herdr-activity.sh and follow.sh.
 const END = /^(result|completed|complete|finished|done|failed|error|errored|cancelled|canceled|stopped|killed|aborted)$/;
 
 // The script's `export const meta = {...}` -> its phases' titles, in order. The literal is JS, not JSON:
@@ -21,11 +21,10 @@ export function phasesOf(script) {
   return [...script.slice(at, end).matchAll(/\btitle\s*:\s*(['"`])((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2].replace(/\\(.)/g, "$1"));
 }
 
-// journal.jsonl -> { agents: [{ id, label, phase, state: "running" | <end type> }] in start order, ended: <end type> | null }.
-// A half-written last line is skipped: it is read again on the next pass.
+// journal.jsonl -> { agents: [{ id, label, phase, state: "running" | <end type> }] in start order }. The journal has
+// no line for the run's own end (the hook sees that). A half-written last line is skipped: it is read again next pass.
 export function journalOf(text) {
   const agents = new Map();
-  let ended = null;
   for (const line of (text ?? "").split("\n")) {
     let e;
     try {
@@ -33,16 +32,16 @@ export function journalOf(text) {
     } catch {
       continue;
     }
-    if (!e || typeof e.type !== "string") continue;
-    if (e.agentId) {
+    if (!e || typeof e.type !== "string" || !e.agentId) continue;
+    {
       const a = agents.get(e.agentId) ?? { id: e.agentId, label: null, phase: null, state: "running" };
       if (e.label) a.label = e.label;
       if (e.phase) a.phase = e.phase;
       if (END.test(e.type)) a.state = e.type;
       agents.set(e.agentId, a);
-    } else if (END.test(e.type)) ended = e.type;
+    }
   }
-  return { agents: [...agents.values()], ended };
+  return { agents: [...agents.values()] };
 }
 
 // Where the run is: the phase its newest agent is in, and that phase's place among the script's (1-based, 0: not listed).

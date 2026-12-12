@@ -20,7 +20,7 @@ const stat = (rows, untracked = 0) => {
   const sum = (i) => rows.reduce((n, line) => n + (Number(line.split("\t")[i]) || 0), 0);
   return { files: rows.length + untracked, added: sum(0), deleted: sum(1), untracked };
 };
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // The bar follows the focused terminal, not the space: a space can hold tabs in other
 // worktrees (claude --worktree, a cd). The sidebar copy looks up each terminal's place and its

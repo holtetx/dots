@@ -16,17 +16,21 @@ export function columns(agents) {
   });
 }
 
-// An idle agent whose Claude Code workflow still runs (a `run` in its claude.running label, from
-// hooks/herdr-activity.sh) is working: it waits on its run, not on you. terms: terminals().
+// A claude.running label (hooks/herdr-activity.sh) -> its list; [] when unset or not a list.
+export const parsedRunning = (text) => {
+  try {
+    const list = JSON.parse(text || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+// An idle agent whose Claude Code workflow still runs (a `run` in its claude.running label) is working: it waits on
+// its run, not on you. Apply it where a mod reads agents(), so every view agrees. terms: terminals().
 export function withFlows(agents, terms) {
-  const flowing = new Set((terms ?? []).filter((k) => {
-    try {
-      const list = JSON.parse(k.labels?.["claude.running"] || "[]");
-      return Array.isArray(list) && list.some((it) => it?.run);
-    } catch {
-      return false;
-    }
-  }).map((k) => k.address));
+  const flowing = new Set((terms ?? []).filter((k) => k.labels?.["claude.running"]?.includes('"run"') &&
+    parsedRunning(k.labels["claude.running"]).some((it) => it?.run)).map((k) => k.address));
   return agents.map((a) => (a.status === "idle" && flowing.has(a.address) ? { ...a, status: "working" } : a));
 }
 

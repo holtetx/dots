@@ -29,9 +29,7 @@ test("journalOf: agents in start order, their end, the run's end", () => {
     '{"type":"started","agentId":"a3","lab', // half written
   ].join("\n"));
   assert.deepEqual(j.agents.map((a) => [a.id, a.label, a.phase, a.state]), [["a1", "designer A", "Design", "result"], ["a2", "designer B", "Design", "running"]]);
-  assert.equal(j.ended, null);
-  assert.equal(journalOf('{"type":"launched"}\n{"type":"failed"}').ended, "failed");
-  assert.deepEqual(journalOf(""), { agents: [], ended: null });
+  assert.deepEqual(journalOf(""), { agents: [] });
 });
 
 test("progressOf: the newest agent's phase and its place", () => {

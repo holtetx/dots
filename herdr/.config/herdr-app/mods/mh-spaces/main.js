@@ -4,7 +4,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Popup } from "gpui-base";
 import { action, button, darkOf, frame, ink, mark, spinner } from "./pixel.js";
-import { age } from "./deck.js";
+import { age, parsedRunning, withFlows } from "./deck.js";
 import { track } from "./stats.js";
 import { spaces, machines, panes, terminals, agents, focused, props, nextCommand, run, openOverlay, closeOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, window, layout, notify, checking } from "herdr";
 import { branchName, expand, kinds, scanAgent, spacePr } from "./github.js";
@@ -19,7 +19,7 @@ import { previewInit, previewRender } from "./preview.js";
 import { statusInit, statusRender } from "./status.js";
 import { createInit, createRender } from "./create.js";
 import { workflowsInit, workflowsRender } from "./workflows.js";
-import { barInit, barRender } from "./bar.js";
+import { barInit, barRender, plural } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
@@ -131,14 +131,6 @@ const treeRow = (el, h, last, color, x, tick = h / 2) => h_flex().relative().fle
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
 // An agent's status: mark() for working, blocked and done; a ring when idle.
 const statusOf = (a, t) => mark(a.status, t, 12) ?? div().size(7).mx(2).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-const parsedRunning = (text) => {
-  try {
-    const list = JSON.parse(text);
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-};
 // How many spaces a section header holds; nothing when none.
 const count = (members, t) => div().flex_none().text_size(11).text_color(t.dim).child(members.length ? String(members.length) : "");
 // A section's fold mark; folded, it takes the most urgent status's color.
@@ -905,12 +897,11 @@ export default class Spaces extends View {
   // Subagents: their own description (the hook's can be another agent's) and their worktree's branch.
   // The meta file is read once; the branch until the agent has named it (it starts on Claude Code's own name).
   refreshSubs(cx) {
-    const files = new Set([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
-      .flatMap(([, list]) => list.filter((it) => it.kind === "agent" && metaPath(it.file)).map((it) => it.file)));
+    const local = [...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/")).map(([, list]) => list);
+    const files = new Set(local.flatMap((list) => list.filter((it) => it.kind === "agent" && metaPath(it.file)).map((it) => it.file)));
     for (const file of this.subs.keys()) if (!files.has(file)) this.subs.delete(file);
-    // Workflow runs: their journal every pass (agents, phase, end), their script's phases once.
-    const runs = new Map([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
-      .flatMap(([, list]) => grouped(list)).filter((g) => g.kind === "workflow" && g.file).map((g) => [g.file, g.script]));
+    // Workflow runs: their journal every pass (agents, phase), parsed when it changed; their script's phases once.
+    const runs = new Map(local.flatMap((list) => grouped(list)).filter((g) => g.kind === "workflow" && g.file).map((g) => [g.file, g.script]));
     for (const file of this.flows.keys()) if (!runs.has(file)) this.flows.delete(file);
     if ((!files.size && !runs.size) || this.subbing) return;
     this.subbing = true;
@@ -920,9 +911,13 @@ export default class Spaces extends View {
         await Promise.all([...runs].map(async ([file, script]) => {
           const was = this.flows.get(file);
           const text = await readTextFile(file).catch(() => null);
-          const phases = was?.phases ?? (script ? phasesOf(await readTextFile(script).catch(() => null)) : []);
-          const flow = { journal: journalOf(text), phases };
-          if (JSON.stringify(flow) !== JSON.stringify(was ?? null)) { this.flows.set(file, flow); changed = true; }
+          // The script is read once it is known (the run's entry can come after its agents'); a failed read again.
+          const fresh = script && was?.script !== script;
+          if (was && text === was.text && !fresh) return;
+          const source = fresh ? await readTextFile(script).catch(() => null) : null;
+          const phases = fresh ? phasesOf(source) : was?.phases ?? [];
+          this.flows.set(file, { text, journal: journalOf(text), phases, script: fresh && source === null ? null : script || was?.script });
+          changed = true;
         }));
         await Promise.all([...files].map(async (file) => {
           let sub = this.subs.get(file);
@@ -1082,7 +1077,9 @@ export default class Spaces extends View {
     this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
     this.unreadIds = new Set((shared("mh.unread") ?? []).map((e) => e.space));
     this.hide = Boolean(shared("mh.hide")); // screen-share mode: alias.js
-    for (const a of agents()) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
+    // A Claude waiting idle on its workflow counts as working everywhere (withFlows).
+    this.agents = withFlows(agents(), ts);
+    for (const a of this.agents) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
     const folded = new Set(shared("space-folders.folded") ?? []);
     const out = [];
     const order = [];
@@ -1104,9 +1101,9 @@ export default class Spaces extends View {
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
-    // busy: an agent of its is doing something, or a workflow of its runs (its Claude waits idle meanwhile).
+    // busy: an agent of its is doing something (or waits on its workflow: withFlows).
     // calm: idle, read and not shown; such a row is drawn dimmer (row()).
-    const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle" || this.running.get(a.address)?.some((it) => it.run));
+    const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (members, shut) => {
@@ -1484,19 +1481,23 @@ export default class Spaces extends View {
   // A workflow run in words: "Judge 2/3 · 1 running" (the phase from its journal and script) for the hover card and
   // tooltip; "Judge 2/3 · 1 agent" on its row's second line in the sidebar.
   flowWords(g, short = false) {
-    const flow = this.flows.get(g.file);
-    const { phase, at, of } = progressOf(flow?.journal, flow?.phases ?? []);
+    const { flow, phase, at, of } = this.flowState(g);
     const live = flow ? flow.journal.agents.filter((a) => a.state === "running").length : g.agents.length;
-    const count = short ? (live ? `${live} agent${live === 1 ? "" : "s"}` : "next phase…") : live ? `${live} running` : "between phases";
+    const count = !live ? (short ? "next phase…" : "between phases") : short ? plural(live, "agent") : `${live} running`;
     return [phase && (at ? `${phase} ${at}/${of}` : phase), count].filter(Boolean).join(" · ");
   }
 
   // The run's phases as a line of marks: done ●, now ◉, to come ○ ("Design ● Judge ◉ Compose ○").
   flowSteps(g) {
+    const { phases, at } = this.flowState(g);
+    return phases.map((p, i) => `${p} ${i + 1 < at ? "●" : i + 1 === at ? "◉" : "○"}`).join("  ");
+  }
+
+  // A run's journal and script as refreshSubs last read them, and where it is (progressOf).
+  flowState(g) {
     const flow = this.flows.get(g.file);
     const phases = flow?.phases ?? [];
-    const { at } = progressOf(flow?.journal, phases);
-    return phases.map((p, i) => `${p} ${i + 1 < at ? "●" : i + 1 === at ? "◉" : "○"}`).join("  ");
+    return { flow, phases, ...progressOf(flow?.journal, phases) };
   }
 
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
@@ -1525,12 +1526,12 @@ export default class Spaces extends View {
     const agentLine = (it, id, indent) => {
       const sub = this.subs.get(it.file);
       const branch = alias(namedBranch(sub?.branch), this.hide);
+      const phase = sub?.phase ?? it.phase;
       return base(id)
         .when(indent, (el) => el.pl(24))
         .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}`
           : it.kind === "monitor" ? `Monitor${left(it) ? ` (${left(it)} left)` : ""}: ${it.detail}\nClick: its events, live.`
-          : it.run ? `Workflow agent${it.phase || sub?.phase ? ` (${sub?.phase ?? it.phase})` : ""}${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`
-          : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
+          : `${it.run ? `Workflow agent${phase ? ` (${phase})` : ""}` : `Subagent (${it.detail})`}${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
         .on_click((_e, cx) => this.follow(w, it, cx))
         // A shell: the terminal mark; a monitor: a clock; a subagent: its agent's program icon, faded.
         .child(it.kind === "shell" ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim)
@@ -1548,7 +1549,7 @@ export default class Spaces extends View {
       const steps = this.flowSteps(g);
       return [[v_flex().id(`space-running-${w.id}-${i}`).px(6).h(38).flex_none().justify_center().rounded(6).text_size(11.5)
         .hover((s) => s.bg(t.hover))
-        .tooltip([`Workflow ${g.name}: ${this.flowWords(g)}`, g.detail, steps, g.agents.length ? `Click: its progress. The arrow: its ${g.agents.length} agent${g.agents.length === 1 ? "" : "s"}.` : "Click: its progress."].filter(Boolean).join("\n"))
+        .tooltip([`Workflow ${g.name}: ${this.flowWords(g)}`, g.detail, steps, g.agents.length ? `Click: its progress. The arrow: its ${plural(g.agents.length, "agent")}.` : "Click: its progress."].filter(Boolean).join("\n"))
         .on_click((_e, cx) => this.follow(w, g, cx))
         .child(h_flex().h(18).gap(6).items_center()
           .child(svg("mods/workspace-chrome/layers.svg").size(12).flex_none().text_color(t.working))
@@ -1644,7 +1645,7 @@ export default class Spaces extends View {
     // grouped() also gathers what the cards read (titles, recaps), so it runs in both modes.
     const byFolder = this.grouped(t, collapsed);
     const byAgent = !collapsed && agentsMode();
-    syncOrder(byAgent || shared("layout") === "mh-deck");
+    syncOrder(byAgent || shared("layout") === "mh-deck", this.agents);
     const list = byAgent ? agentRows(this, t) : byFolder;
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find((p) => p.active)?.id;
