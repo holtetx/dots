@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Claude Code hook: names the session for Herdr's sidebar. UserPromptSubmit keeps the session's
-# prompts; at Stop, after the first prompt and then every 3, Sonnet names the work (with its issue or Jira key) from the latest
-# ones and sets the terminal's mh.description label, which the space row, toasts and cmd-k show over
-# Claude's own title (set once, from the first prompt). herdr-activity.sh clears it at SessionEnd.
+# prompts; at Stop, after the first prompt and then every 5 (or on a slash command), Sonnet names the work (with its issue
+# or Jira key) from the latest ones and sets the terminal's mh.description label, which the space row, toasts and cmd-k
+# show over Claude's own title (set once, from the first prompt). It sees the current name and keeps it while the task
+# is the same: the owner found the titles changed too often (2026-12-12). herdr-activity.sh clears it at SessionEnd.
 # HERDR_TITLE_FG=1 names in the foreground (for the test).
 set -u
 umask 077 # the prompts file can hold anything typed, pasted secrets too
@@ -33,19 +34,25 @@ esac
 
 [ "$was" = "$session" ] || exit 0
 n=$(wc -l <"$prompts" | tr -d ' ')
-# Every 3 prompts, or sooner on a slash command, which usually starts a new task (/triage, then /implement).
+# Every 5 prompts, or sooner on a slash command, which usually starts a new task (/triage, then /implement).
 new=$(tail -n +$((last + 1)) "$prompts")
-[ "$n" -gt "$last" ] && { [ "$last" -eq 0 ] || [ $((n - last)) -ge 3 ] || grep -q '^"/' <<<"$new"; } || exit 0
+[ "$n" -gt "$last" ] && { [ "$last" -eq 0 ] || [ $((n - last)) -ge 5 ] || grep -q '^"/' <<<"$new"; } || exit 0
 echo "$session $n" >"$state"
 
 name_it() {
-  local first recent reply where raw title
+  local first recent reply where raw title current keep=""
   # The first prompt (usually the task: "implement 277") and the latest 5, apart.
   first=$(jq -rs '.[0] // ""' "$prompts")
   recent=$(jq -rs '.[1:][-5:] | if length > 0 then "Latest prompts, oldest first:\n" + (map("- " + .) | join("\n")) else "" end' "$prompts")
   # The latest reply: read the transcript from the end and stop at the first assistant text.
   reply=$(tail -r "$transcript" 2>/dev/null | jq -r 'select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text] | join(" ") | select(length > 0) | gsub("\n"; " ") | .[0:600]' 2>/dev/null | head -1)
   where=$(git -C "$cwd" rev-parse --show-toplevel --abbrev-ref HEAD 2>/dev/null | sed '1s|.*/||' | paste -sd ' ' -)
+  # The name it has now (this hook's, or a skill's): kept unless the task changed.
+  current=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels["mh.description"] // "" | gsub("\n"; " ")' 2>/dev/null)
+  [ -n "$current" ] && keep="
+The session is called: $current
+Keep that name, word for word, while it still says what is being worked on, even if you would word it differently.
+Answer a new name only when the person has moved on to a different task (another feature, bug, issue or question)."
 
   # --safe-mode: no MCP servers, hooks, plugins or CLAUDE.md, and --tools "": no built-in tools, so
   # nothing in a prompt can make this call do anything but answer. It runs on the same account as
@@ -66,6 +73,7 @@ Take the key from the prompts, or from the branch when the prompts are about tha
 share one checkout, so its branch can belong to another session. Never guess one, and leave it out when the work spans several
 or the latest prompts have moved on from the issue the first prompt named.
 Sentence case, no quotes, no trailing period. Answer with the name only.
+$keep
 
 Repo and branch: ${where:-unknown}
 First prompt of the session: $first
@@ -75,7 +83,7 @@ Latest reply from Claude (start): $reply
 EOF
 ) || return 0
   title=$(sed -E -n '1{s/^[[:space:]"'\''`*]+//; s/^#+[[:space:]]+//; s/[[:space:]"'\''`*.]+$//; p;}' <<<"$raw")
-  [ -n "$title" ] && [ "$(wc -w <<<"$title")" -le 8 ] || return 0
+  [ -n "$title" ] && [ "$(wc -w <<<"$title")" -le 8 ] && [ "$title" != "$current" ] || return 0
   hc label "$HC_TERMINAL_ID" "mh.description=${title:0:60}" >/dev/null 2>&1
 }
 

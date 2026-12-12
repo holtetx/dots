@@ -9,17 +9,22 @@ trap 'rm -rf "$tmp"' EXIT
 
 # The hook puts $HOME/.local/bin first on PATH: the stubs go there.
 mkdir -p "$tmp/.local/bin"
+# hc: `get` answers with the label set last; `label` records its arguments and keeps the name.
 cat >"$tmp/.local/bin/hc" <<EOF
 #!/bin/sh
+if [ "\$1" = get ]; then jq -nc --arg d "\$(cat "$tmp/current" 2>/dev/null)" '{labels: {"mh.description": \$d}}'; exit 0; fi
 printf '%s\n' "\$@" >"$tmp/hc.args"
+sed -n 's/^mh\.description=//p' "$tmp/hc.args" >"$tmp/current"
 EOF
+# claude: answers with the text in $tmp/reply, decorated as a model might.
 cat >"$tmp/.local/bin/claude" <<EOF
 #!/bin/sh
 printf '%s\n' "\$@" >"$tmp/claude.args"
 cat >"$tmp/prompt"
-echo '  "**#277 RSVP deadline banner.**"'
+echo "  \"**\$(cat "$tmp/reply").**\""
 echo 'a second line'
 EOF
+echo "#277 RSVP deadline banner" >"$tmp/reply"
 chmod +x "$tmp/.local/bin/"*
 
 t="$tmp/s.jsonl"
@@ -37,23 +42,33 @@ turn $'Read the\nAGENTS.md'
 grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" || fail "prompt lines: $(cat "$tmp/prompt")"
 grep -q "Latest reply from Claude (start): Latest reply\.$" "$tmp/prompt" || fail "reply: $(cat "$tmp/prompt")"
 grep -qx -- "--safe-mode" "$tmp/claude.args" && grep -qx -- "--tools" "$tmp/claude.args" || fail "claude not isolated: $(cat "$tmp/claude.args")"
+! grep -q "The session is called" "$tmp/prompt" || fail "a current name on the first turn: $(cat "$tmp/prompt")"
 
 run UserPromptSubmit "<task-notification>done</task-notification>"
 run UserPromptSubmit "<LoginForm> crashes"
 turn "ok"
-[ -z "$(label)" ] || fail "renamed before 3 more prompts"
+[ -z "$(label)" ] || fail "renamed before 5 more prompts"
+echo "Implement the RSVP banner" >"$tmp/reply"
 turn "/implement 277"
-[ -n "$(label)" ] || fail "no rename on a slash command"
+[ "$(label)" = "Implement the RSVP banner" ] || fail "no rename on a slash command: '$(label)'"
+grep -qx "The session is called: #277 RSVP deadline banner" "$tmp/prompt" || fail "current name not asked about: $(cat "$tmp/prompt")"
 grep -q "<LoginForm> crashes" "$tmp/prompt" && ! grep -q "task-notification" "$tmp/prompt" || fail "notices dropped, pasted tags kept: $(cat "$tmp/prompt")"
-turn "a"; turn "b"
+# The model keeps the name: the label is not written again.
+turn "a"; turn "b"; turn "c"; turn "d"
+[ -z "$(label)" ] || fail "renamed before 5 more prompts: '$(label)'"
 turn "now the banner"
-[ -n "$(label)" ] || fail "no rename after 3 more prompts"
+grep -qx "The session is called: Implement the RSVP banner" "$tmp/prompt" || fail "not asked after 5 more prompts"
+[ -z "$(label)" ] || fail "label written for the same name: '$(label)'"
+echo "Banner copy for the RSVP page" >"$tmp/reply"
+turn "/review"
+[ "$(label)" = "Banner copy for the RSVP page" ] || fail "no rename when the task moved: '$(label)'"
 
 # A long session: the first prompt and the latest 5, not the ones between.
-for p in p5 p6 p7 p8 p9 p10; do turn "$p"; done
-grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" && ! grep -q "LoginForm" "$tmp/prompt" && grep -qx -- "- p10" "$tmp/prompt" || fail "window: $(cat "$tmp/prompt")"
+for p in p5 p6 p7 p8 p9; do turn "$p"; done
+grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" && ! grep -q "LoginForm" "$tmp/prompt" && grep -qx -- "- p9" "$tmp/prompt" || fail "window: $(cat "$tmp/prompt")"
 
 # A new session in the same terminal starts over: named after its first prompt.
+: >"$tmp/current"
 turn "something else" s2
 [ -n "$(label)" ] && [ "$(wc -l <"$tmp/.cache/herdr-claude/t1.prompts")" -eq 1 ] || fail "new session didn't start over"
 echo ok
