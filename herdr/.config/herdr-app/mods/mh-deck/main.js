@@ -8,7 +8,7 @@ import { agents, focused, panes, run, shared, spaces, terminals, theme, window a
 import { chip, darkOf, frame } from "./pixel.js";
 import { track } from "./stats.js";
 import { telling } from "./title.js";
-import { age, columns, folderOf, prOf } from "./deck.js";
+import { age, columns, folderOf, prOf, withFlows } from "./deck.js";
 import { alias } from "./alias.js";
 
 // GitHub states and CI as in mh-spaces/github.js: Catppuccin [Latte, Mocha].
@@ -78,7 +78,7 @@ export default class Deck extends View {
 
   render() {
     const t = theme();
-    const cols = columns(agents());
+    const cols = columns(withFlows(agents(), terminals()));
     // The agent order follows these columns: the sidebar rail sets it (syncOrder in mh-spaces/inbox.js).
     const ps = panes();
     const x = {

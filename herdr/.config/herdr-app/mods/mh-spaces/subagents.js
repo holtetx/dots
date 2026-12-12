@@ -6,12 +6,12 @@
 // A running entry's transcript -> its meta file.
 export const metaPath = (file) => (typeof file === "string" && file.endsWith(".jsonl") ? `${file.slice(0, -6)}.meta.json` : null);
 
-// The meta file's text -> { name, worktree } (either may be null), or null when it is not JSON (yet).
+// The meta file's text -> { name, worktree, phase } (any may be null; phase: a workflow agent's), or null when it is not JSON (yet).
 export function metaOf(text) {
   try {
     const m = JSON.parse(text);
     const s = (v) => (typeof v === "string" && v.trim() ? v.trim().replace(/\s+/g, " ") : null);
-    return { name: s(m?.description), worktree: s(m?.worktreePath) };
+    return { name: s(m?.description), worktree: s(m?.worktreePath), phase: s(m?.workflowPhase) };
   } catch {
     return null; // half written: the caller reads it again
   }

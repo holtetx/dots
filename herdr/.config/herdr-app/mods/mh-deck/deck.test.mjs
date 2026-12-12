@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { age, columns, folderOf, order, prOf } from "./deck.js";
+import { age, columns, folderOf, order, prOf, withFlows } from "./deck.js";
 
 const a = (address, status, since, seq = 0) => ({ address, status, since, seq });
 
@@ -51,4 +51,16 @@ test("prOf: an open PR before a merged one; issues are not PRs", () => {
   assert.equal(prOf(["a", "c"], items).number, 1);
   assert.equal(prOf(["c"], items), null);
   assert.equal(prOf(undefined, items), null);
+});
+
+test("withFlows: an idle agent whose workflow runs is working", () => {
+  const terms = [
+    { address: "t1", labels: { "claude.running": '[{"kind":"workflow","run":"wf_1"}]' } },
+    { address: "t2", labels: { "claude.running": '[{"kind":"shell","name":"dev"}]' } },
+    { address: "t3", labels: { "claude.running": "not json" } },
+  ];
+  const out = withFlows([a("t1", "idle"), a("t2", "idle"), a("t3", "idle"), a("t4", "blocked")], terms);
+  assert.deepEqual(out.map((x) => x.status), ["working", "idle", "idle", "blocked"]);
+  // A blocked or done agent keeps its status: it waits on you, workflow or not.
+  assert.equal(withFlows([a("t1", "blocked")], terms)[0].status, "blocked");
 });

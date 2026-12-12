@@ -15,7 +15,7 @@ jq --arg line "$line" --arg activity "$activity" --arg title "$title" '
   .statusLine = {type: "command", command: $line}
   | .hooks = ((.hooks // {}) | map_values(map(.hooks |= map(select(mine | not))) | map(select(.hooks | length > 0))))
   | add($activity; "SessionEnd"; null) | add($activity; "SubagentStart"; null) | add($activity; "SubagentStop"; null)
-  | add($activity; "PreToolUse"; "Agent|Task") | add($activity; "PostToolUse"; "Bash")
+  | add($activity; "PreToolUse"; "Agent|Task") | add($activity; "PostToolUse"; "Bash|Workflow|Monitor|TaskStop")
   | add($title; "UserPromptSubmit"; null) | add($title; "Stop"; null)
 ' "$settings" >"$settings.new"
 cp "$settings" "$settings.bak"

@@ -5,11 +5,11 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, run, setAgentOrder, setShared, shared } from "herdr";
+import { agents, focused, run, setAgentOrder, setShared, shared, terminals } from "herdr";
 import { chip, frame } from "./pixel.js";
 import { track } from "./stats.js";
 import { alias } from "./alias.js";
-import { age, columns, order } from "./deck.js";
+import { age, columns, order, withFlows } from "./deck.js";
 import { needsYou } from "./unread.js";
 
 const MODE = "sidebar.mode";
@@ -57,7 +57,7 @@ export function modeSwitch(t) {
 // null: a fresh copy (after a layout switch) always sends once, so a deck order does not linger.
 let sent = null;
 export function syncOrder(byStatus) {
-  const list = byStatus ? order(columns(agents())) : [];
+  const list = byStatus ? order(columns(withFlows(agents(), terminals()))) : [];
   const text = JSON.stringify(list);
   if (text !== sent) setAgentOrder(list);
   sent = text;
@@ -81,7 +81,7 @@ const HEAD = { blocked: "blocked", working: "working", done: "done", idle: "dim"
 
 // The rows for the sidebar's list in AGENTS mode.
 export function agentRows(view, t) {
-  const cols = columns(agents());
+  const cols = columns(withFlows(agents(), terminals()));
   const now = Date.now();
   const shownPane = focused()?.pane ?? null;
   const rows = cols.filter((c) => c.cards.length).flatMap((c) => [

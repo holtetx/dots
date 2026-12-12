@@ -58,7 +58,7 @@ export function spaceCard(view, r, g, t) {
   const here = view.homes[w.machine ?? ""];
   const folder = g?.top ?? r.g?.top ?? w.folder;
   const urls = view.links?.get(w.id) ?? [];
-  const running = view.runningOf(w);
+  const running = view.runsOf(w);
   const context = (a) => Number(view.labels.get(a.address)?.["claude.context"]);
   return frame(v_flex(), t.input, t.popover).w(340).p(10).gap(4).shadow_md().text_size(11.5).text_color(t.muted)
     .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(view.label(w)))
@@ -96,9 +96,23 @@ export function spaceCard(view, r, g, t) {
         prompt && h_flex().pl(18).gap(5).min_w(0).child(div().flex_none().text_color(t.dim).child("❯")).child(div().min_w(0).truncate().child(prompt)),
       ].filter(Boolean);
     })))
-    .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).map((it, i) => press(h_flex().gap(6).min_w(0), `card-running-${w.id}-${i}`, t, "running", (cx) => view.follow(w, it, cx))
-      .child(div().w(12).flex_none().text_color(t.dim).child(it.kind === "shell" ? "$" : "↳"))
-      .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(it.file)?.name ?? it.name))
-      .when(Boolean(it.detail) && it.kind !== "shell", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(it.file)?.branch), view.hide) ?? it.detail))))))
+    .when(running.length > 0, (el) => el.child(head(t, "RUNNING")).children(running.slice(0, 8).flatMap((it, i) => {
+      const line = (x, id, sign, indent) => press(h_flex().gap(6).min_w(0).when(indent, (el) => el.pl(16)), id, t, x.kind === "workflow" ? "workflow" : "running", (cx) => view.follow(w, x, cx))
+        .child(div().w(12).flex_none().text_color(t.dim).child(sign))
+        .child(div().flex_1().min_w(0).truncate().child(view.subs?.get(x.file)?.name ?? x.name))
+        .when(x.kind === "workflow", (el) => el.child(div().flex_none().max_w(170).truncate().text_color(t.dim).child(view.flowWords(x))))
+        .when(Boolean(x.detail) && x.kind === "agent" && !x.run, (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(x.file)?.branch), view.hide) ?? x.detail)))
+        .when(Boolean(x.run) && x.kind === "agent", (el) => el.child(div().flex_none().max_w(150).truncate().text_color(t.dim).child(alias(namedBranch(view.subs?.get(x.file)?.branch), view.hide) ?? view.subs?.get(x.file)?.phase ?? x.phase ?? "")));
+      if (it.kind !== "workflow") return [line(it, `card-running-${w.id}-${i}`, it.kind === "shell" ? "$" : it.kind === "monitor" ? "◷" : "↳", false)];
+      // A workflow run: its line, what it does and its phases, then its agents.
+      const steps = view.flowSteps(it);
+      return [
+        line(it, `card-running-${w.id}-${i}`, "⧉", false),
+        it.detail && div().pl(18).text_color(t.dim).child(it.detail),
+        steps && div().pl(18).text_color(t.dim).child(steps),
+        ...it.agents.slice(0, 8).map((a, j) => line(a, `card-running-${w.id}-${i}-${j}`, "↳", true)),
+        it.agents.length > 8 && div().pl(34).text_color(t.dim).child(`+${it.agents.length - 8} more`),
+      ].filter(Boolean);
+    })))
     .when(Boolean(r.ports?.length), (el) => el.child(head(t, "LISTENING")).child(h_flex().gap(4).flex_wrap().children(r.ports.map((p) => click(chip(`:${p}`, t.accent).hover((s) => s.opacity(0.8)), `card-port-${w.id}-${p}`, "port", browse(`http://localhost:${p}`))))));
 }

@@ -24,6 +24,7 @@ import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
+import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js";
 import { fillOf } from "./colors.js";
 import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
@@ -121,9 +122,10 @@ const mix = (c, bg) => {
 };
 // A row under a card's header on its tree line: down from the row above, a tick to this one, on down unless last.
 // The line runs under the header's machine icon: its center is 12 px in, `x` more after the letter tile.
-const treeRow = (el, h, last, color, x) => h_flex().relative().flex_none().pl(16 + x)
-  .child(div().absolute().left(11.25 + x).top(-2).w(1.5).bg(color).h(last ? h / 2 + 2.75 : h + 2))
-  .child(div().absolute().left(11.25 + x).top(h / 2 - 0.75).w(6).h(1.5).bg(color))
+// tick: where the tick meets the row (its middle; a two-line row's first line).
+const treeRow = (el, h, last, color, x, tick = h / 2) => h_flex().relative().flex_none().pl(16 + x)
+  .child(div().absolute().left(11.25 + x).top(-2).w(1.5).bg(color).h(last ? tick + 2.75 : h + 2))
+  .child(div().absolute().left(11.25 + x).top(tick - 0.75).w(6).h(1.5).bg(color))
   .child(el.flex_1().min_w(0));
 // The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
@@ -225,6 +227,7 @@ export default class Spaces extends View {
     this.card = null; // the space whose hover card shows
     this.cardOver = new Set(); // what the pointer is over: "row:<space>", "card:<space>"
     this.subs = new Map(); // a running subagent's transcript -> { name, worktree, branch } (this computer)
+    this.flows = new Map(); // a running workflow's journal.jsonl -> { journal: journalOf(), phases } (this computer; flows.js)
     cx.timer.every(4000, (cx) => window()?.visible !== false && this.refreshSubs(cx));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => window()?.visible !== false && this.refreshMachines(cx));
@@ -905,11 +908,22 @@ export default class Spaces extends View {
     const files = new Set([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
       .flatMap(([, list]) => list.filter((it) => it.kind === "agent" && metaPath(it.file)).map((it) => it.file)));
     for (const file of this.subs.keys()) if (!files.has(file)) this.subs.delete(file);
-    if (!files.size || this.subbing) return;
+    // Workflow runs: their journal every pass (agents, phase, end), their script's phases once.
+    const runs = new Map([...(this.running?.entries() ?? [])].filter(([address]) => !address.includes("/"))
+      .flatMap(([, list]) => grouped(list)).filter((g) => g.kind === "workflow" && g.file).map((g) => [g.file, g.script]));
+    for (const file of this.flows.keys()) if (!runs.has(file)) this.flows.delete(file);
+    if ((!files.size && !runs.size) || this.subbing) return;
     this.subbing = true;
     cx.spawn(async (cx) => {
       try {
         let changed = false;
+        await Promise.all([...runs].map(async ([file, script]) => {
+          const was = this.flows.get(file);
+          const text = await readTextFile(file).catch(() => null);
+          const phases = was?.phases ?? (script ? phasesOf(await readTextFile(script).catch(() => null)) : []);
+          const flow = { journal: journalOf(text), phases };
+          if (JSON.stringify(flow) !== JSON.stringify(was ?? null)) { this.flows.set(file, flow); changed = true; }
+        }));
         await Promise.all([...files].map(async (file) => {
           let sub = this.subs.get(file);
           if (!sub) {
@@ -1083,15 +1097,16 @@ export default class Spaces extends View {
       const tint = (r.line ?? t.foreground).slice(0, 7);
       const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
       const mine = this.agentsOf.get(r.w.id) ?? [];
-      const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t).map((el) => [el, 22])];
+      const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
       return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).rounded(10).flex_none().mt(6).p(3)
         .child(this.row(r, t, now))
-        .children(kids.map(([el, h], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX)))];
+        .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
     // Where the active space's row lands among the list's children: it scrolls by them.
     this.activeAt = -1;
-    // busy: an agent of its is doing something. calm: idle, read and not shown; such a row is drawn dimmer (row()).
-    const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
+    // busy: an agent of its is doing something, or a workflow of its runs (its Claude waits idle meanwhile).
+    // calm: idle, read and not shown; such a row is drawn dimmer (row()).
+    const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle" || this.running.get(a.address)?.some((it) => it.run));
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (members, shut) => {
@@ -1455,11 +1470,42 @@ export default class Spaces extends View {
     return (this.agentsOf.get(w.id) ?? []).flatMap((a) => (this.running.get(a.address) ?? []).map((it) => ({ ...it, owner: a.address })));
   }
 
+  // The same, with each Claude Code workflow run as one item holding its agents (flows.js).
+  // A run's agents in the order its journal started them (the hook's list is in file order).
+  runsOf(w) {
+    return grouped(this.runningOf(w)).map((g) => {
+      const at = this.flows.get(g.file)?.journal.agents.map((a) => a.id);
+      if (g.kind !== "workflow" || !at) return g;
+      const place = (it) => { const i = at.indexOf(agentIdOf(it.file)); return i < 0 ? at.length : i; };
+      return { ...g, agents: [...g.agents].sort((a, b) => place(a) - place(b)) };
+    });
+  }
+
+  // A workflow run in words: "Judge 2/3 · 1 running" (the phase from its journal and script) for the hover card and
+  // tooltip; "Judge 2/3 · 1 agent" on its row's second line in the sidebar.
+  flowWords(g, short = false) {
+    const flow = this.flows.get(g.file);
+    const { phase, at, of } = progressOf(flow?.journal, flow?.phases ?? []);
+    const live = flow ? flow.journal.agents.filter((a) => a.state === "running").length : g.agents.length;
+    const count = short ? (live ? `${live} agent${live === 1 ? "" : "s"}` : "next phase…") : live ? `${live} running` : "between phases";
+    return [phase && (at ? `${phase} ${at}/${of}` : phase), count].filter(Boolean).join(" · ");
+  }
+
+  // The run's phases as a line of marks: done ●, now ◉, to come ○ ("Design ● Judge ◉ Compose ○").
+  flowSteps(g) {
+    const flow = this.flows.get(g.file);
+    const phases = flow?.phases ?? [];
+    const { at } = progressOf(flow?.journal, phases);
+    return phases.map((p, i) => `${p} ${i + 1 < at ? "●" : i + 1 === at ? "◉" : "○"}`).join("  ");
+  }
+
   // One line per subagent (↳) and background shell ($) of the space's agents, under its row.
   // Three at most, then "+N more": a busy session must not push the list off the screen.
+  // A workflow run is two lines (its name; its phase and how many agents run, with the fold arrow), its agents
+  // folded under it. Returns [row, height, tick] for treeRow().
   runningRows(r, t) {
     const { w } = r;
-    const items = this.runningOf(w);
+    const items = this.runsOf(w);
     const more = items.length > 4;
     const open = more && this.runOpen?.has(w.id);
     const line = !more ? [] : [this.foldLine(`running-${w.id}`, open ? "fewer" : `+${items.length - 3} more`, open, t, (_e, cx) => {
@@ -1468,29 +1514,61 @@ export default class Spaces extends View {
       open ? this.runOpen.delete(w.id) : this.runOpen.add(w.id);
       cx.notify();
     })];
-    return [...(more && !open ? items.slice(0, 3) : items).map((it, i) => {
+    // A monitor's time to its timeout ("12m"), none for a persistent one.
+    const left = (it) => {
+      if (typeof it.until !== "number") return "";
+      const m = Math.max(1, Math.ceil((it.until - Date.now()) / 60000));
+      return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? `${m % 60}m` : ""}`;
+    };
+    const icon = (it) => div().flex_none().opacity(0.6).child(programIcon((this.agentsOf.get(w.id) ?? []).find((a) => a.address === it.owner)?.program, t) ?? div().size(12));
+    const base = (id) => h_flex().id(id).px(6).h(22).flex_none().gap(6).items_center().rounded(6).text_size(11.5).hover((s) => s.bg(t.hover));
+    const agentLine = (it, id, indent) => {
       const sub = this.subs.get(it.file);
       const branch = alias(namedBranch(sub?.branch), this.hide);
-      return h_flex()
-      .id(`space-running-${w.id}-${i}`)
-      .px(6)
-      .h(22)
-      .flex_none()
-      .gap(6)
-      .items_center()
-      .rounded(6)
-      .text_size(11.5)
-      .hover((s) => s.bg(t.hover))
-      .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}` : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
-      .on_click((_e, cx) => this.follow(w, it, cx))
-      // A shell: the terminal mark; a subagent: its agent's program icon, faded.
-      .child(it.kind === "shell" ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim)
-        : div().flex_none().opacity(0.6).child(programIcon((this.agentsOf.get(w.id) ?? []).find((a) => a.address === it.owner)?.program, t) ?? div().size(12)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
-      .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
-        .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
-      .child(spinner(12).text_color(t.working));
-    }), ...line];
+      return base(id)
+        .when(indent, (el) => el.pl(24))
+        .tooltip(it.kind === "shell" ? `Background shell: ${it.detail}`
+          : it.kind === "monitor" ? `Monitor${left(it) ? ` (${left(it)} left)` : ""}: ${it.detail}\nClick: its events, live.`
+          : it.run ? `Workflow agent${it.phase || sub?.phase ? ` (${sub?.phase ?? it.phase})` : ""}${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`
+          : `Subagent (${it.detail})${sub?.worktree ? `, in its own worktree${branch ? ` on ${branch}` : ""}` : ""}`)
+        .on_click((_e, cx) => this.follow(w, it, cx))
+        // A shell: the terminal mark; a monitor: a clock; a subagent: its agent's program icon, faded.
+        .child(it.kind === "shell" ? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim)
+          : it.kind === "monitor" ? svg("mods/workspace-chrome/clock.svg").size(12).flex_none().text_color(t.dim) : icon(it))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(sub?.name ?? it.name))
+        .when(it.kind === "monitor" && Boolean(left(it)), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(left(it))))
+        .when(Boolean(branch), (el) => el.child(h_flex().flex_none().max_w(130).gap(3).items_center().text_size(10.5).text_color(t.dim)
+          .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))))
+        .child(spinner(12).text_color(t.working));
+    };
+    const flowLines = (g, i) => {
+      const key = `${w.id}:${g.run}`;
+      const unfolded = this.flowOpen?.has(key);
+      const words = this.flowWords(g, true);
+      const steps = this.flowSteps(g);
+      return [[v_flex().id(`space-running-${w.id}-${i}`).px(6).h(38).flex_none().justify_center().rounded(6).text_size(11.5)
+        .hover((s) => s.bg(t.hover))
+        .tooltip([`Workflow ${g.name}: ${this.flowWords(g)}`, g.detail, steps, g.agents.length ? `Click: its progress. The arrow: its ${g.agents.length} agent${g.agents.length === 1 ? "" : "s"}.` : "Click: its progress."].filter(Boolean).join("\n"))
+        .on_click((_e, cx) => this.follow(w, g, cx))
+        .child(h_flex().h(18).gap(6).items_center()
+          .child(svg("mods/workspace-chrome/layers.svg").size(12).flex_none().text_color(t.working))
+          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(g.name))
+          .child(spinner(12).text_color(t.working)))
+        .child(h_flex().h(16).pl(18).gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(words))
+          .when(g.agents.length > 0, (el) => el.child(div().id(`space-flow-fold-${w.id}-${i}`).flex_none().rounded(4).cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              track("mh-spaces.sidebar.workflow-fold", "click");
+              this.flowOpen ??= new Set();
+              unfolded ? this.flowOpen.delete(key) : this.flowOpen.add(key);
+              cx.notify();
+            })
+            .child(chevron(!unfolded, null, t))))), 38, 11],
+        ...(unfolded ? g.agents.map((it, j) => [agentLine(it, `space-running-${w.id}-${i}-${j}`, true), 22]) : [])];
+    };
+    return [...(more && !open ? items.slice(0, 3) : items).flatMap((it, i) => (it.kind === "workflow" ? flowLines(it, i) : [[agentLine(it, `space-running-${w.id}-${i}`, false), 22]])), ...line.map((el) => [el, 22])];
   }
 
   // One peek per file: a second click shows it again. The file path is local to its machine.

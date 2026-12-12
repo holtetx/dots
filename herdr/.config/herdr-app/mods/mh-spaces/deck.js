@@ -16,6 +16,20 @@ export function columns(agents) {
   });
 }
 
+// An idle agent whose Claude Code workflow still runs (a `run` in its claude.running label, from
+// hooks/herdr-activity.sh) is working: it waits on its run, not on you. terms: terminals().
+export function withFlows(agents, terms) {
+  const flowing = new Set((terms ?? []).filter((k) => {
+    try {
+      const list = JSON.parse(k.labels?.["claude.running"] || "[]");
+      return Array.isArray(list) && list.some((it) => it?.run);
+    } catch {
+      return false;
+    }
+  }).map((k) => k.address));
+  return agents.map((a) => (a.status === "idle" && flowing.has(a.address) ? { ...a, status: "working" } : a));
+}
+
 // For setAgentOrder(): the columns left to right, each top to bottom.
 export const order = (cols) => cols.flatMap((c) => c.cards.map((a) => a.address));
 
