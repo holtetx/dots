@@ -46,13 +46,21 @@ name_it() {
   recent=$(jq -rs '.[1:][-5:] | if length > 0 then "Latest prompts, oldest first:\n" + (map("- " + .) | join("\n")) else "" end' "$prompts")
   # The latest reply: read the transcript from the end and stop at the first assistant text.
   reply=$(tail -r "$transcript" 2>/dev/null | jq -r 'select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text] | join(" ") | select(length > 0) | gsub("\n"; " ") | .[0:600]' 2>/dev/null | head -1)
-  where=$(git -C "$cwd" rev-parse --show-toplevel --abbrev-ref HEAD 2>/dev/null | sed '1s|.*/||' | paste -sd ' ' -)
+  # The branch only when this session's own tool calls name it (it made or switched to it): sessions share a
+  # checkout, and a grill session on main once took #392 from another session's feat/392-no-autofill (2026-12-12).
+  local repo branch
+  repo=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null | sed 's|.*/||')
+  branch=$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null)
+  jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .input | tostring' "$transcript" 2>/dev/null |
+    grep -qF -- "$branch" || branch=""
+  where="${repo:-unknown}${branch:+ $branch}"
   # The name it has now (this hook's, or a skill's): kept unless the task changed.
   current=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels["mh.description"] // "" | gsub("\n"; " ")' 2>/dev/null)
   [ -n "$current" ] && keep="
 The session is called: $current
 Keep that name, word for word, while it still says what is being worked on, even if you would word it differently.
-Answer a new name only when the person has moved on to a different task (another feature, bug, issue or question)."
+Answer a new name only when the person has moved on to a different task (another feature, bug, issue or question).
+More of the same work (another version, one more page, a fix to what was made, a constraint to add) is the same task."
 
   # --safe-mode: no MCP servers, hooks, plugins or CLAUDE.md, and --tools "": no built-in tools, so
   # nothing in a prompt can make this call do anything but answer. It runs on the same account as
@@ -69,13 +77,12 @@ The latest prompts matter most: name where the session is now, not where it star
 If the latest prompts only wrap up (yes, merge it, stop, clean up), name the work they wrap up.
 Leave out the repo name: the sidebar shows it.
 When the work is about one issue or PR, start with its key: #277 on GitHub, or the Jira key, such as AB-123.
-Take the key from the prompts, or from the branch when the prompts are about that work: several sessions
-share one checkout, so its branch can belong to another session. Never guess one, and leave it out when the work spans several
-or the latest prompts have moved on from the issue the first prompt named.
+Take the key from the prompts, or from the branch when the prompts are about that work. Never guess one, and leave it out
+when the work spans several or the latest prompts have moved on from the issue the first prompt named.
 Sentence case, no quotes, no trailing period. Answer with the name only.
 $keep
 
-Repo and branch: ${where:-unknown}
+Repo and branch: $where
 First prompt of the session: $first
 $recent
 

@@ -71,4 +71,14 @@ grep -qx "First prompt of the session: Read the AGENTS.md" "$tmp/prompt" && ! gr
 : >"$tmp/current"
 turn "something else" s2
 [ -n "$(label)" ] && [ "$(wc -l <"$tmp/.cache/herdr-claude/t1.prompts")" -eq 1 ] || fail "new session didn't start over"
+
+# The branch goes to the model only when this session's tool calls name it: sessions share a checkout.
+repo="$tmp/weddingsite"
+git init -q -b feat/392-no-autofill "$repo"
+start() { jq -nc --arg e "$1" --arg p "${2:-}" --arg s "$3" --arg t "$t" --arg c "$repo" '{hook_event_name: $e, prompt: $p, session_id: $s, transcript_path: $t, cwd: $c}' | HOME="$tmp" HC_TERMINAL_ID=t1 HERDR_TITLE_FG=1 bash "$hook"; }
+start UserPromptSubmit "/grill #388 and #389" s3; start Stop "" s3
+grep -qx "Repo and branch: weddingsite" "$tmp/prompt" || fail "another session's branch shown: $(grep 'Repo and' "$tmp/prompt")"
+jq -nc '{type: "assistant", message: {content: [{type: "tool_use", input: {command: "git switch -c feat/392-no-autofill"}}]}}' >>"$t"
+start UserPromptSubmit "/implement 392" s4; start Stop "" s4
+grep -qx "Repo and branch: weddingsite feat/392-no-autofill" "$tmp/prompt" || fail "own branch left out: $(grep 'Repo and' "$tmp/prompt")"
 echo ok
