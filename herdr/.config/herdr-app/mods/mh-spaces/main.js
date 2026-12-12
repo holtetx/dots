@@ -1095,7 +1095,7 @@ export default class Spaces extends View {
       const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
       const mine = this.agentsOf.get(r.w.id) ?? [];
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
-      return [frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).rounded(10).flex_none().mt(6).p(3)
+      return [this.dropZone(frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(6).p(3)
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1340,6 +1340,46 @@ export default class Spaces extends View {
 
   // A space's card header, one line: where it runs (in its folder's color), its name, links. With one agent the
   // header is that agent's row (the hover card names the space); with more, agentRow() draws them under it.
+  // The whole card takes a dragged space and a press's release, not just its header row (row()): agent and
+  // running rows under it are part of the same target.
+  dropZone(el, r) {
+    const { w } = r;
+    return el
+      .on_mouse_move((_e, cx) => {
+        let changed = false;
+        if (this.moving && this.overMove !== null) {
+          this.overMove = null;
+          changed = true;
+        }
+        if (this.pressed !== null) {
+          const source = spaces().find(s => s.id === this.pressed);
+          const same = Boolean(source) && (source.machine ?? null) === (w.machine ?? null);
+          const over = same ? w.id : null;
+          const overFolder = same || !this.filed || r.ssh ? null : (r.folder ?? "other");
+          if (this.over !== over || this.overFolder !== overFolder) {
+            this.over = over;
+            this.overFolder = overFolder;
+            changed = true;
+          }
+        }
+        if (changed) cx.notify();
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        const { pressed: from, over, overFolder } = this;
+        this.endDrag();
+        if (from !== null && over === w.id && from !== w.id) {
+          if (this.files(from, r)) this.dropSpace(from, r.folder ?? "");
+        } else if (from === w.id) {
+          track("mh-spaces.sidebar.row", "click");
+          run("space.select", { id: w.id });
+        }
+        // Another row sorted in under a pointer that did not move: still a click on the pressed one.
+        else if (from !== null && over === from) run("space.select", { id: from });
+        else if (from !== null && overFolder !== null) this.dropSpace(from, overFolder === "other" ? "" : overFolder);
+        cx.notify();
+      });
+  }
+
   row(r, t, now) {
     const { w } = r;
     const colors = shared("space.colors") ?? {};
@@ -1375,39 +1415,6 @@ export default class Spaces extends View {
         this.pressed = w.id;
         this.over = w.id;
         this.overFolder = null;
-      })
-      .on_mouse_move((_e, cx) => {
-        let changed = false;
-        if (this.moving && this.overMove !== null) {
-          this.overMove = null;
-          changed = true;
-        }
-        if (this.pressed !== null) {
-          const source = spaces().find(s => s.id === this.pressed);
-          const same = Boolean(source) && (source.machine ?? null) === (w.machine ?? null);
-          const over = same ? w.id : null;
-          const overFolder = same || !this.filed || r.ssh ? null : (r.folder ?? "other");
-          if (this.over !== over || this.overFolder !== overFolder) {
-            this.over = over;
-            this.overFolder = overFolder;
-            changed = true;
-          }
-        }
-        if (changed) cx.notify();
-      })
-      .on_mouse_up("left", (_e, cx) => {
-        const { pressed: from, over, overFolder } = this;
-        this.endDrag();
-        if (from !== null && over === w.id && from !== w.id) {
-          if (this.files(from, r)) this.dropSpace(from, r.folder ?? "");
-        } else if (from === w.id) {
-          track("mh-spaces.sidebar.row", "click");
-          run("space.select", { id: w.id });
-        }
-        // Another row sorted in under a pointer that did not move: still a click on the pressed one.
-        else if (from !== null && over === from) run("space.select", { id: from });
-        else if (from !== null && overFolder !== null) this.dropSpace(from, overFolder === "other" ? "" : overFolder);
-        cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
       .child(
