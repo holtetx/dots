@@ -1104,12 +1104,13 @@ export default class Spaces extends View {
       if (collapsed) return [this.compact(r, t)];
       const mine = this.agentsOf.get(r.w.id) ?? [];
       // A space with no agent is a plain card: no folder tint, a neutral edge (the folder's color only while shown).
-      // Not an SSH space: it keeps the SSH section's color.
-      const line = mine.length || r.ssh ? r.line : null;
+      const line = mine.length ? r.line : null;
       const tint = (line ?? t.foreground).slice(0, 7);
       const edge = r.w.active ? (r.line ?? t.accent) : line ? `${tint}59` : t.border;
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
-      return [this.dropZone(frame(v_flex(), edge, `${tint}${line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(6).p(3)
+      // An SSH space is a bare row: its section is the card (render()).
+      const clear = "#00000000";
+      return [this.dropZone(frame(v_flex(), r.ssh ? clear : edge, r.ssh ? clear : `${tint}${line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(r.ssh ? 0 : 6).p(r.ssh ? 0 : 3)
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1155,7 +1156,7 @@ export default class Spaces extends View {
     // SSH spaces: pinned under the list (render()), in the list only on the rail. The section has one color.
     this.pinned = [];
     if (tree.ssh.length) {
-      const color = fillOf("ansi6", t, darkOf(t));
+      const color = this.sshColor = fillOf("ansi6", t, darkOf(t));
       for (const r of tree.ssh) Object.assign(r, { line: color, treeLine: mix(color, t.chrome) });
       const into = collapsed ? out : this.pinned;
       into.push(collapsed ? this.railHead("ssh", "SSH", color, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t, color));
@@ -1709,8 +1710,9 @@ export default class Spaces extends View {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0 && !byAgent) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
         .children(list))
-      // The SSH spaces, outside the list's scroll as WATCHING is; more than five scroll inside it.
-      .children([!byAgent && this.pinned.length > 0 && v_flex().id("ssh-section").flex_none().mx(8).pt(6).pb(8).border_t_1().border_color(t.border).max_h(26 + 6 + 42 * 5).overflow_y_scroll()
+      // The SSH spaces, outside the list's scroll as WATCHING is: one card in the section's color, a row per
+      // space; more than six scroll inside it.
+      .children([!byAgent && this.pinned.length > 0 && frame(v_flex(), `${this.sshColor.slice(0, 7)}59`, `${this.sshColor.slice(0, 7)}14`).id("ssh-section").flex_none().mx(8).mt(6).mb(8).p(3).rounded(10).max_h(8 + 26 + 30 * 6).overflow_y_scroll()
         .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
         .children(this.pinned), watchSection(this, t, collapsed)].filter(Boolean));
   }
