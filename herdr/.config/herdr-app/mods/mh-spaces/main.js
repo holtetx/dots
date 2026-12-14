@@ -1459,11 +1459,11 @@ export default class Spaces extends View {
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
           // Not in the SSH section: its header has the icon. A row there has its connection instead: a green dot,
-          // a red ring when mh-ssh's control master does not answer (refreshPorts()).
+          // that breathes while it is live, a still red ring when mh-ssh's control master does not answer (refreshPorts()).
           .when(Boolean(r.ssh) && this.sshUp !== null, (el) => {
             const up = this.sshUp.split("\n").includes(this.sshHost.get(w.id));
             return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
-              .when(up, (dot) => dot.bg(t.ansi2)).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
+              .when(up, (dot) => dot.bg(t.ansi2).loop("opacity", { from: 0.4, to: 1, period: 1800 })).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
           })
           .when(!r.ssh, (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
