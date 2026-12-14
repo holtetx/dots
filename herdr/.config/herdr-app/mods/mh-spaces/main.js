@@ -214,6 +214,7 @@ export default class Spaces extends View {
     this.reposOf = null; // shared("space-folders") they were looked for in
     watchInit(this);
     this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
+    this.sshUp = null; // the connected SSH hosts, one per line; null before the first answer
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
     this.card = null; // the space whose hover card shows
@@ -952,8 +953,13 @@ export default class Spaces extends View {
     this.porting = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("sh", ["-c", "lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid="], { timeout: 8000 });
-        const [lsof, ps = ""] = r.stdout.split("\n---\n");
+        // Also which SSH spaces are connected: mh-ssh's control master answers on its socket (asked locally, no network).
+        const hosts = [...new Set(terminals().map((k) => k.labels?.["mh.ssh"]).filter(Boolean))];
+        const r = await exec("sh", ["-c", 'lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid=; echo ---; for h in "$@"; do ssh -S "$HOME/.ssh/mh-$h.sock" -O check -- "$h" </dev/null >/dev/null 2>&1 && echo "$h"; done', "sh", ...hosts], { timeout: 8000 });
+        const [lsof, ps = "", up = ""] = r.stdout.split("\n---\n");
+        const sshUp = up.split("\n").filter(Boolean).sort().join("\n");
+        const sshChanged = sshUp !== this.sshUp;
+        this.sshUp = sshUp;
         const local = terminals().filter((t) => t.state === "live" && !t.address.includes("/"));
         const by = portsByTerminal(parseLsof(lsof), parsePs(ps), local);
         const ports = new Map();
@@ -963,7 +969,7 @@ export default class Spaces extends View {
         }
         const changed = JSON.stringify([...ports]) !== JSON.stringify([...this.ports]);
         this.ports = ports;
-        if (changed) cx.notify();
+        if (changed || sshChanged) cx.notify();
       } catch {}
       this.porting = false;
     });
@@ -1077,6 +1083,7 @@ export default class Spaces extends View {
     // Claude Code's subagents and background shells, which have no terminal of their own (hooks/herdr-activity.sh sets claude.running).
     this.running = new Map(ts.filter((k) => k.labels?.["claude.running"]).map((k) => [k.address, parsedRunning(k.labels["claude.running"])]));
     this.labels = new Map(ts.map((k) => [k.address, k.labels ?? {}]));
+    this.sshHost = new Map(ts.filter((k) => k.labels?.["mh.ssh"]).map((k) => [k.labels["herdr.space"], k.labels["mh.ssh"]]));
     // What each agent says it waits on or did (its own report), for the line under its row.
     this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
     this.unreadIds = new Set((shared("mh.unread") ?? []).map((e) => e.space));
@@ -1451,7 +1458,13 @@ export default class Spaces extends View {
           .gap(8)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          // Not in the SSH section: its header has the icon.
+          // Not in the SSH section: its header has the icon. A row there has its connection instead: a green dot,
+          // a red ring when mh-ssh's control master does not answer (refreshPorts()).
+          .when(Boolean(r.ssh) && this.sshUp !== null, (el) => {
+            const up = this.sshUp.split("\n").includes(this.sshHost.get(w.id));
+            return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
+              .when(up, (dot) => dot.bg(t.ansi2)).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
+          })
           .when(!r.ssh, (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
