@@ -1403,10 +1403,9 @@ export default class Spaces extends View {
     const one = mine.length === 1 ? mine[0] : null;
     const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
     const term = mine.length ? null : this.termOf.get(w.id);
-    // An SSH space runs ssh through a wrapper (env): its row says ssh, not the wrapper.
+    // An SSH space runs ssh through a wrapper (env): no program icon or name, its server icon says it.
     const pic = one ? programIcon(one.program, t)
-      : r.ssh ? svg("icons/ssh.svg").size(14).flex_none().text_color(t.foreground)
-      : term && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
+      : term && !r.ssh && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
     r.ports = this.ports.get(w.id) ?? [];
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
