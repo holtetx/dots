@@ -1403,7 +1403,10 @@ export default class Spaces extends View {
     const one = mine.length === 1 ? mine[0] : null;
     const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
     const term = mine.length ? null : this.termOf.get(w.id);
-    const pic = one ? programIcon(one.program, t) : term && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
+    // An SSH space runs ssh through a wrapper (env): its row says ssh, not the wrapper.
+    const pic = one ? programIcon(one.program, t)
+      : r.ssh ? svg("icons/ssh.svg").size(14).flex_none().text_color(t.foreground)
+      : term && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
     r.ports = this.ports.get(w.id) ?? [];
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
@@ -1438,7 +1441,7 @@ export default class Spaces extends View {
           .gap(8)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim))
+          .child(svg(`mods/workspace-chrome/${w.machine || r.ssh ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
@@ -1448,7 +1451,7 @@ export default class Spaces extends View {
           .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
           // No agent row: the space's own status (a shell that finished or waits).
           .when(!mine.length, (el) => el
-            .when(Boolean(term?.program) && !term.program.shell, (el) => el.child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.dim).child(term.program.name)))
+            .when(Boolean(term?.program) && !term.program.shell && !r.ssh, (el) => el.child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.dim).child(term.program.name)))
             .child(mark(w.status, t, 12) ?? div())),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
