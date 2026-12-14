@@ -169,7 +169,7 @@ The owner asked for these back on 2026-12-08; the session archive stays out.
 - A new host key: with `StrictHostKeyChecking ask`, `askpass.sh` fails the question, so run `ssh <host>` once by hand. With `accept-new` (set by some team ssh configs), ssh takes a new key without asking and then sends the password.
 - Claude is told not to run `op` (`--disallowedTools "Bash(op *)"`). This is a soft guard: a full path or `sh -c` gets past it.
 - An SSH space takes no branch PR: its Claude starts in `mh-ssh.folder`, a local checkout, but works on the host. That checkout's branch and PR are not its links, and it does not count as a space on that branch (`ssh` in `publish()` in `mods/mh-spaces/main.js`). Links by hand and from its own transcript still show.
-- The sidebar pins these spaces in an SSH section under the list, above WATCHING and outside the list's scroll (owner's choice 2026-12-14); more than five scroll inside it. The section is one card in teal (`ansi6` in `MARK`) with its header inside; each space is a bare row in it, with no card of its own. No color per host: the owner found it not important (2026-12-14). On the rail they are in the list, after Other. Not shown in the agents list.
+- The sidebar pins these spaces in an SSH section under the list, above WATCHING and outside the list's scroll (owner's choice 2026-12-14); more than six scroll inside it. The section is one card in teal (`ansi6` in `MARK`) with its header inside; each space is a bare row in it, with no card of its own. No color per host: the owner found it not important (2026-12-14). On the rail they are in the list, after Other. Not shown in the agents list.
 
 ## PR badges
 
