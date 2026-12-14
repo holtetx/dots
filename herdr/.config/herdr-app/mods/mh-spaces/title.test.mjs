@@ -1,6 +1,6 @@
 // Run: node mods/mh-spaces/title.test.mjs
 import assert from "node:assert";
-import { recapOf, telling } from "./title.js";
+import { commandOf, recapOf, telling } from "./title.js";
 
 const A = (title) => ({ title, address: "t1", program: { name: "Claude Code", key: "claude" } });
 
@@ -18,3 +18,11 @@ assert.equal(recapOf({ msg: "PR #19 open;\n merge is yours", state: "done" }, "i
 assert.equal(recapOf({ msg: "Running the tests", state: "working" }, "working"), null);
 assert.equal(recapOf({ msg: "", state: "done" }, "done"), null);
 assert.equal(recapOf(undefined, "idle"), null);
+
+assert.equal(commandOf(["/opt/homebrew/opt/mise/bin/mise", "run", "dev"]), "mise run dev");
+assert.equal(commandOf(["node", "/x/node_modules/.bin/vite", "--port", "3"]), "node vite --port 3");
+assert.equal(commandOf(["npm", "run", "test:watch", "--", "src/a.test.ts"]), "npm run test:watch -- src/a.test.ts");
+assert.equal(commandOf([]), null);
+assert.equal(commandOf(undefined), null);
+assert.equal(commandOf(["/opt/homebrew/bin/fish", "-lic", "command $argv[2..]", "sleep", "90"]), null);
+assert.equal(commandOf(["bash", "deploy.sh"]), "bash deploy.sh");

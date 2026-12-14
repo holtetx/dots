@@ -22,7 +22,7 @@ import { workflowsInit, workflowsRender } from "./workflows.js";
 import { barInit, barRender, plural } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
-import { recapOf, telling } from "./title.js";
+import { commandOf, recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js";
 import { fillOf } from "./colors.js";
@@ -1083,6 +1083,7 @@ export default class Spaces extends View {
     // Claude Code's subagents and background shells, which have no terminal of their own (hooks/herdr-activity.sh sets claude.running).
     this.running = new Map(ts.filter((k) => k.labels?.["claude.running"]).map((k) => [k.address, parsedRunning(k.labels["claude.running"])]));
     this.labels = new Map(ts.map((k) => [k.address, k.labels ?? {}]));
+    this.fg = new Map(ts.map((k) => [k.address, k.foreground])); // terminal -> the program in front: { argv, cwd, name, pid }
     this.sshHost = new Map(ts.filter((k) => k.labels?.["mh.ssh"]).map((k) => [k.labels["herdr.space"], k.labels["mh.ssh"]]));
     // What each agent says it waits on or did (its own report), for the line under its row.
     this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
@@ -1419,8 +1420,11 @@ export default class Spaces extends View {
     const fill = fillOf(colors[w.id] ?? "ansi6", t, darkOf(t));
     const mine = this.agentsOf.get(w.id) ?? [];
     const one = mine.length === 1 ? mine[0] : null;
-    const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
     const term = mine.length ? null : this.termOf.get(w.id);
+    // What a space with no agent runs ("mise run dev"): its title until someone names the space, then on the right.
+    // Screen-share mode shows the program only: its arguments can name folders and repos.
+    const running = term?.program && !term.program.shell && !r.ssh ? ((!this.hide && commandOf(this.fg.get(term.terminal)?.argv)) || term.program.name) : null;
+    const label = mine.length > 1 ? alias(w.name, this.hide) : running && !w.named ? running : this.label(w);
     // An SSH space runs ssh through a wrapper (env): no program icon or name, its server icon says it.
     const pic = one ? programIcon(one.program, t)
       : term && !r.ssh && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
@@ -1475,7 +1479,7 @@ export default class Spaces extends View {
           .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
           // No agent row: the space's own status (a shell that finished or waits).
           .when(!mine.length, (el) => el
-            .when(Boolean(term?.program) && !term.program.shell && !r.ssh, (el) => el.child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.dim).child(term.program.name)))
+            .when(Boolean(running) && w.named, (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11).text_color(t.dim).child(running)))
             .child(mark(w.status, t, 12) ?? div())),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
