@@ -1081,6 +1081,13 @@ export default class Spaces extends View {
     // A Claude waiting idle on its workflow counts as working everywhere (withFlows).
     this.agents = withFlows(agents(), ts);
     for (const a of this.agents) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
+    // The terminal a space with no agent shows in its row: the first that runs a program, else its first shell.
+    const tabSpace = new Map(sp.flatMap((s) => (s.tabs ?? []).map((tb) => [tb.id, s.id])));
+    this.termOf = new Map();
+    for (const p of ps) {
+      const id = p.terminal && tabSpace.get(p.tab);
+      if (id && (!this.termOf.has(id) || (this.termOf.get(id).program?.shell && !p.program?.shell))) this.termOf.set(id, p);
+    }
     const folded = new Set(shared("space-folders.folded") ?? []);
     const out = [];
     const order = [];
@@ -1092,11 +1099,13 @@ export default class Spaces extends View {
     const tileX = pref("icon") !== "hidden" ? 26 : 0; // the letter tile (18) and its gap (8)
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
-      const tint = (r.line ?? t.foreground).slice(0, 7);
-      const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
       const mine = this.agentsOf.get(r.w.id) ?? [];
+      // A space with no agent is a plain card: no folder tint, a neutral edge (the folder's color only while shown).
+      const line = mine.length ? r.line : null;
+      const tint = (line ?? t.foreground).slice(0, 7);
+      const edge = r.w.active ? (r.line ?? t.accent) : line ? `${tint}59` : t.border;
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
-      return [this.dropZone(frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(6).p(3)
+      return [this.dropZone(frame(v_flex(), edge, `${tint}${line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(6).p(3)
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1107,7 +1116,11 @@ export default class Spaces extends View {
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
-    const rows = (members, shut) => {
+    const rows = (all, shut) => {
+      // Spaces with no agent go last in their group, under a TERMINALS line when the group has both kinds.
+      const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
+      const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
+      const first = members.length > 0 && !plain(members[0]) && !collapsed ? members.find(plain) : null;
       for (const r of members) {
         Object.assign(r, { calm: calm(r) });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
@@ -1115,6 +1128,7 @@ export default class Spaces extends View {
           hidden.add(r.w.id);
           continue;
         }
+        if (r === first) out.push(div().h(16).mt(8).px(8).flex_none().text_size(10).font_semibold().text_color(t.dim).child("TERMINALS"));
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
         if (r.w.active) this.activeAt = out.length;
@@ -1388,7 +1402,8 @@ export default class Spaces extends View {
     const mine = this.agentsOf.get(w.id) ?? [];
     const one = mine.length === 1 ? mine[0] : null;
     const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
-    const pic = one && programIcon(one.program, t);
+    const term = mine.length ? null : this.termOf.get(w.id);
+    const pic = one ? programIcon(one.program, t) : term && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
     r.ports = this.ports.get(w.id) ?? [];
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
@@ -1432,7 +1447,9 @@ export default class Spaces extends View {
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
           .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
           // No agent row: the space's own status (a shell that finished or waits).
-          .when(!mine.length, (el) => el.child(mark(w.status, t, 12) ?? div())),
+          .when(!mine.length, (el) => el
+            .when(Boolean(term?.program) && !term.program.shell, (el) => el.child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.dim).child(term.program.name)))
+            .child(mark(w.status, t, 12) ?? div())),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
