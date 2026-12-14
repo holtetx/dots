@@ -25,7 +25,7 @@ import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js";
-import { MARK, fillOf } from "./colors.js";
+import { fillOf } from "./colors.js";
 import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
@@ -1104,7 +1104,7 @@ export default class Spaces extends View {
       if (collapsed) return [this.compact(r, t)];
       const mine = this.agentsOf.get(r.w.id) ?? [];
       // A space with no agent is a plain card: no folder tint, a neutral edge (the folder's color only while shown).
-      // Not an SSH space: its host's color is how you tell the machines apart.
+      // Not an SSH space: it keeps the SSH section's color.
       const line = mine.length || r.ssh ? r.line : null;
       const tint = (line ?? t.foreground).slice(0, 7);
       const edge = r.w.active ? (r.line ?? t.accent) : line ? `${tint}59` : t.border;
@@ -1152,17 +1152,13 @@ export default class Spaces extends View {
       out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
       rows(tree.other, folded.has("other"));
     } else rows(tree.other, false);
-    // SSH spaces: pinned under the list (render()), in the list only on the rail. Each host has its own color,
-    // the same one every time, picked from its name.
+    // SSH spaces: pinned under the list (render()), in the list only on the rail. The section has one color.
     this.pinned = [];
     if (tree.ssh.length) {
-      const names = Object.keys(MARK);
-      for (const r of tree.ssh) {
-        const color = fillOf(names[[...r.w.name].reduce((n, ch) => n + ch.codePointAt(0), 0) % names.length], t, darkOf(t));
-        Object.assign(r, { line: color, treeLine: mix(color, t.chrome) });
-      }
+      const color = fillOf("ansi6", t, darkOf(t));
+      for (const r of tree.ssh) Object.assign(r, { line: color, treeLine: mix(color, t.chrome) });
       const into = collapsed ? out : this.pinned;
-      into.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
+      into.push(collapsed ? this.railHead("ssh", "SSH", color, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t, color));
       rows(tree.ssh, folded.has("ssh"), into);
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
@@ -1254,12 +1250,12 @@ export default class Spaces extends View {
   }
 
   // Spaces mh-ssh opened (ctrl-a s): click folds.
-  sshHead(members, folded, t) {
+  sshHead(members, folded, t, color) {
     const top = urgent(members);
     return h_flex().id("ssh-head").h(26).flex_none().px(8).gap(7).items_center().rounded(6)
       .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
-      .child(svg("mods/workspace-chrome/server.svg").size(12).flex_none())
+      .child(svg("mods/workspace-chrome/server.svg").size(12).flex_none().text_color(color))
       .child(div().flex_1().child("SSH"))
       .child(count(members, t))
       .child(chevron(folded, top, t));
