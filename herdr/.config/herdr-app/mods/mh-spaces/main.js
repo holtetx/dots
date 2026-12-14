@@ -1113,11 +1113,12 @@ export default class Spaces extends View {
       const mine = this.agentsOf.get(r.w.id) ?? [];
       const tint = (r.line ?? t.foreground).slice(0, 7);
       const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
-      // A space with no agent is a bare row, with no card: it takes one line. So is an SSH space: its section is the card (render()).
-      const bare = Boolean(r.ssh) || !mine.length;
+      // A space in a folder's card (group(), or the SSH section in render()) is a bare row: the folder is the card.
+      // So is a space with no agent outside one: it takes one line.
+      const bare = Boolean(r.boxed) || !mine.length;
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
       const clear = "#00000000";
-      return [this.dropZone(frame(v_flex(), bare ? clear : edge, bare ? clear : `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(bare ? 0 : 6).p(bare ? 0 : 3).when(bare && !r.ssh, (el) => el.px(3))
+      return [this.dropZone(frame(v_flex(), bare ? clear : edge, bare ? clear : `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(bare ? 0 : 6).p(bare ? 0 : 3).when(bare && !r.boxed, (el) => el.px(3))
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1132,8 +1133,9 @@ export default class Spaces extends View {
       // Spaces with no agent go last in their group.
       const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
       const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
+      let hit = false; // the shown space is drawn in this group
       for (const r of members) {
-        Object.assign(r, { calm: calm(r) });
+        Object.assign(r, { calm: calm(r), boxed: into !== out && !collapsed });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
         if (shut && !r.w.active) {
           hidden.add(r.w.id);
@@ -1142,21 +1144,35 @@ export default class Spaces extends View {
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
         if (r.w.active && into === out) this.activeAt = out.length;
+        if (r.w.active) hit = true;
         into.push(...draw(r));
       }
+      return hit;
+    };
+    // A folder: one card in its color, its header and its spaces as rows in it. All of its color while it has the shown space.
+    const group = (id, head, members, shut, color) => {
+      const box = [head];
+      const hit = rows(members, shut, box);
+      if (hit) this.activeAt = out.length;
+      const c = (color ?? t.foreground).slice(0, 7);
+      out.push(frame(v_flex(), hit ? (color ?? t.accent) : color ? `${c}59` : t.border, `${c}${color ? "14" : "0a"}`).id(`folder-card-${id}`).flex_none().mt(6).p(3).rounded(10).children(box));
     };
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       const treeLine = mix(color, t.chrome);
       for (const r of members) Object.assign(r, { line: color, treeLine, folderName: f.name });
-      out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      rows(members, folded.has(f.id));
+      if (collapsed) {
+        out.push(this.railHead(f.id, f.name, color, folded.has(f.id), members, t));
+        rows(members, folded.has(f.id));
+      } else group(f.id, this.folderHead(f, color, members, folded.has(f.id), t, tree.list), members, folded.has(f.id), f.color ? color : null);
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
     if (this.filed && (tree.other.length || dragging)) {
-      out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
-      rows(tree.other, folded.has("other"));
+      if (collapsed) {
+        out.push(this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t));
+        rows(tree.other, folded.has("other"));
+      } else group("other", this.otherHead(tree.other, folded.has("other"), t), tree.other, folded.has("other"), null);
     } else rows(tree.other, false);
     // SSH spaces: pinned under the list (render()), in the list only on the rail. The section has one color.
     this.pinned = [];
@@ -1212,7 +1228,7 @@ export default class Spaces extends View {
     const from = list.findIndex((x) => x.id === moving);
     const to = list.findIndex((x) => x.id === f.id);
     const add = this.hoverHead === f.id ? this.newIn(f) : null;
-    return h_flex().id(`folder-${f.id}`).relative().h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
+    return h_flex().id(`folder-${f.id}`).relative().h(26).flex_none().px(8).gap(7).items_center().rounded(6)
       .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === f.id, (el) => el.bg(t.selected).text_color(t.foreground))
       .when(moving === f.id && this.overMove !== f.id, (el) => el.opacity(0.5))
@@ -1244,7 +1260,7 @@ export default class Spaces extends View {
   // Spaces in no folder; spaces dragged onto it leave theirs.
   otherHead(members, folded, t) {
     const top = urgent(members);
-    return h_flex().id("other-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
+    return h_flex().id("other-head").h(26).flex_none().px(8).gap(7).items_center().rounded(6)
       .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === "other", (el) => el.bg(t.selected).text_color(t.foreground))
       .on_mouse_down("left", () => { this.moving = "other"; })
@@ -1468,8 +1484,8 @@ export default class Spaces extends View {
             return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
               .when(up, (dot) => dot.bg(t.ansi2).loop("opacity", { from: 0.4, to: 1, period: 1800 })).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
           })
-          // Not on a local space with no agent either: its program icon is enough on a bare row.
-          .when(!r.ssh && (mine.length > 0 || Boolean(w.machine)), (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
+          // Only on another machine's space, and on a card of its own (no folders): a row in a folder's card has enough icons.
+          .when(!r.ssh && (Boolean(w.machine) || (!r.boxed && mine.length > 0)), (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
