@@ -218,6 +218,7 @@ export default class Spaces extends View {
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
     this.card = null; // the space whose hover card shows
+    this.hoverRow = null; // the space whose row the pointer is on: it shows the close x
     this.cardOver = new Set(); // what the pointer is over: "row:<space>", "card:<space>"
     this.subs = new Map(); // a running subagent's transcript -> { name, worktree, branch } (this computer)
     this.flows = new Map(); // a running workflow's journal.jsonl -> { journal: journalOf(), phases } (this computer; flows.js)
@@ -1450,10 +1451,17 @@ export default class Spaces extends View {
     // The popup hangs from a 1 px point at the row's top right corner, not from the row: whatever a surface
     // covers besides the card then lies outside the list (hung from the row, moving down a row was slow).
     const open = this.card === w.id && this.pressed === null;
+    const closing = this.hoverRow === w.id && this.pressed === null;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .on_hover((over, cx) => { if (over) loadPrompts(this, w, cx); this.cardHover(w.id, over, cx); })
+      .on_hover((over, cx) => {
+        if (over) loadPrompts(this, w, cx);
+        this.cardHover(w.id, over, cx);
+        // Enter and leave between two rows come in either order.
+        const next = over ? w.id : this.hoverRow === w.id ? null : this.hoverRow;
+        if (next !== this.hoverRow) { this.hoverRow = next; cx.notify(); }
+      })
       .px(6)
       .h(30)
       .flex_none()
@@ -1492,11 +1500,17 @@ export default class Spaces extends View {
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .child(div().flex_1())
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
-          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
+          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).when(!closing, (el) => el.child(statusOf(one, t))))
           // No agent row: the space's own status (a shell that finished or waits).
           .when(!mine.length, (el) => el
             .when(Boolean(running) && w.named, (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11).text_color(t.dim).child(running)))
-            .child(mark(w.status, t, 12) ?? div())),
+            .child(mark(w.status, t, 12) ?? div()))
+          // Under the pointer: an x that closes the space, as the menu's Close does (Herdr asks first). It takes the status mark's place.
+          .when(closing, (el) => el.child(div().id(`space-close-${w.id}`).size(16).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer()
+            .text_color(t.muted).hover((st) => st.bg(t.selected).text_color(t.foreground)).tooltip("Close space")
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.close", "click"); run("space.close", { id: w.id }); })
+            .child(svg("mods/workspace-chrome/x.svg").size(11)))),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
