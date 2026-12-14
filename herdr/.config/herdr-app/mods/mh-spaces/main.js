@@ -806,8 +806,11 @@ export default class Spaces extends View {
     const agentKept = shared("github.agent-links") ?? {};
     const idx = this.idx;
     const as = idx.as;
+    // An SSH space's Claude starts in a local folder (mh-ssh's `folder`) but works on the host: that folder's
+    // branch and its PR are not the space's, and it does not share the checkout with the spaces that work there.
+    const ssh = new Set(terminals().filter((k) => k.labels?.["mh.ssh"]).map((k) => k.labels["herdr.space"]));
     const count = {};
-    for (const s of sp) for (const k of this.branchKeys(s.id, true)) count[k] = (count[k] ?? 0) + 1;
+    for (const s of sp) if (!ssh.has(s.id)) for (const k of this.branchKeys(s.id, true)) count[k] = (count[k] ?? 0) + 1;
     // Spaces that share a checkout share its branch, which says nothing about which of them works on its PR.
     const places = {}; // place -> its branch's PR, for the git bar and each agent
     for (const ks of idx.spaces.values()) for (const p of ks) {
@@ -815,8 +818,8 @@ export default class Spaces extends View {
       if (k && count[k] === 1 && this.branchPrs[k]?.url) places[p] = this.branchPrs[k].url;
     }
     const branches = {}; // space -> its where()'s branch PR
-    for (const [id, p] of idx.main) if (places[p]) branches[id] = places[p];
-    const spaceBranches = Object.fromEntries([...idx.owned].map(([id, ks]) => [id, ks.map((p) => places[p]).filter(Boolean)]));
+    for (const [id, p] of idx.main) if (places[p] && !ssh.has(id)) branches[id] = places[p];
+    const spaceBranches = Object.fromEntries([...idx.owned].map(([id, ks]) => [id, ssh.has(id) ? [] : ks.map((p) => places[p]).filter(Boolean)]));
     // Kept whatever the Links tab says, so turning something back on shows it at once.
     const direct = [...Object.values(kept).flat(), ...Object.values(agentKept).flat(), ...Object.values(this.agentLinks).flat(), ...Object.values(spaceBranches).flat(), ...this.historyLinks()];
     const used = new Set(expand([...new Set(direct)], this.items).map((e) => e.url));
@@ -839,7 +842,7 @@ export default class Spaces extends View {
     for (const a of as) {
       const own = [...(agentKept[a.address] ?? []), ...(kept[a.space] ?? [])];
       // Its own checkout's PR: a worktree's agent is not working on the space's branch.
-      const auto = [...(this.agentLinks[a.address] ?? []), places[idx.terms.get(a.address)] ?? null];
+      const auto = [...(this.agentLinks[a.address] ?? []), ssh.has(a.space) ? null : (places[idx.terms.get(a.address)] ?? null)];
       const mine = mineOf(own, auto, new Set(hidden[a.space] ?? []));
       if (mine.length) unexpanded[a.address] = mine;
     }
