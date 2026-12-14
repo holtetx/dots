@@ -20,8 +20,12 @@ assert.equal(recapOf({ msg: "", state: "done" }, "done"), null);
 assert.equal(recapOf(undefined, "idle"), null);
 
 assert.equal(commandOf(["/opt/homebrew/opt/mise/bin/mise", "run", "dev"]), "mise run dev");
-assert.equal(commandOf(["node", "/x/node_modules/.bin/vite", "--port", "3"]), "node vite --port 3");
-assert.equal(commandOf(["npm", "run", "test:watch", "--", "src/a.test.ts"]), "npm run test:watch -- src/a.test.ts");
+assert.equal(commandOf(["node", "/x/node_modules/.bin/vite", "--port", "3"]), "node vite");
+assert.equal(commandOf(["npm", "run", "test:watch", "--", "src/a.test.ts"]), "npm run test:watch");
+assert.equal(commandOf(["psql", "postgres://app:s3cret@db/prod"]), "psql");
+assert.equal(commandOf(["curl", "-H", "Authorization: Bearer abc", "https://x"]), "curl");
+assert.equal(commandOf(["env", "TOKEN=abc", "deploy"]), "env");
+assert.equal(commandOf(["a", "b", "c", "d", "e"]), "a b c d");
 assert.equal(commandOf([]), null);
 assert.equal(commandOf(undefined), null);
 assert.equal(commandOf(["/opt/homebrew/bin/fish", "-lic", "command $argv[2..]", "sleep", "90"]), null);

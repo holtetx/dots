@@ -118,7 +118,8 @@ function publishCi(id, gh) {
 // The focused terminal's PRs: its branch's, then those its Claude opened or was linked to.
 // Else the space's. One title only: many PRs would push each other off the bar.
 function prsHere(f, gh) {
-  const place = f?.terminal && shared("git.places")?.terms?.[f.terminal];
+  // Not in an SSH space: its Claude sits in a local checkout whose branch PR is not its own.
+  const place = f?.terminal && !gh.ssh?.includes(f.space) && shared("git.places")?.terms?.[f.terminal];
   const hidden = new Set(shared("github.hidden")?.[f?.space] ?? []);
   const own = [gh.places?.[place], ...(gh.shown?.direct?.[f?.terminal] ?? [])].filter((u) => u && isPr(u, gh) && !hidden.has(u));
   return [...new Set(own.length ? own : prsOf(f?.space, gh))];

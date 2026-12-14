@@ -219,7 +219,7 @@ export default class Spaces extends View {
     this.reposOf = null; // shared("space-folders") they were looked for in
     watchInit(this);
     this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
-    this.sshUp = null; // the connected SSH hosts (a Set); null before the first answer
+    this.sshUp = null; // SSH host -> connected, for the hosts the last poll asked about; null before the first answer
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
     this.card = null; // the space whose hover card shows
@@ -854,7 +854,7 @@ export default class Spaces extends View {
     }
     const unread = Object.fromEntries(Object.entries(this.unread).filter(([k, u]) => !(this.dismissed[k] >= u.at)));
     this.unreadShown = unread;
-    const gh = { items: this.items, agents: this.agentLinks, branches, places, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
+    const gh = { items: this.items, agents: this.agentLinks, branches, places, ssh: [...ssh.keys()], shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
     const text = JSON.stringify(gh);
     if (text !== this.published) {
       this.published = text;
@@ -960,11 +960,15 @@ export default class Spaces extends View {
       try {
         // Also which SSH spaces are connected: mh-ssh's control master answers on its socket (asked locally, no network).
         const all = terminals();
-        const hosts = [...new Set(all.map((k) => k.labels?.["mh.ssh"]).filter(Boolean))];
-        const r = await exec("sh", ["-c", 'lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid=; echo ---; for h in "$@"; do (ssh -S "$HOME/.ssh/mh-$h.sock" -O check -- "$h" </dev/null >/dev/null 2>&1 && echo "$h") & done; wait', "sh", ...hosts], { timeout: 8000 });
-        const [lsof, ps = "", up = ""] = r.stdout.split("\n---\n");
-        const sshUp = new Set(up.split("\n").filter(Boolean));
-        const sshChanged = sshUp.size !== this.sshUp?.size || [...sshUp].some((h) => !this.sshUp.has(h));
+        const hosts = [...new Set(all.filter((k) => !k.address.includes("/")).map((k) => k.labels?.["mh.ssh"]).filter(Boolean))].sort();
+        // Its own exec and limit: a master that does not answer must not cost the ports their result. null: no answer.
+        const [r, up] = await Promise.all([
+          exec("sh", ["-c", "lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid="], { timeout: 8000 }),
+          exec("sh", ["-c", 'for h in "$@"; do (ssh -S "$HOME/.ssh/mh-$h.sock" -O check -- "$h" </dev/null >/dev/null 2>&1 && echo "$h") & done; wait', "sh", ...hosts], { timeout: 4000 }).then((x) => x.stdout.split("\n"), () => null),
+        ]);
+        const [lsof, ps = ""] = r.stdout.split("\n---\n");
+        const sshUp = up ? new Map(hosts.map((h) => [h, up.includes(h)])) : this.sshUp;
+        const sshChanged = JSON.stringify([...(sshUp ?? [])]) !== JSON.stringify([...(this.sshUp ?? [])]);
         this.sshUp = sshUp;
         const local = all.filter((t) => t.state === "live" && !t.address.includes("/"));
         const by = portsByTerminal(parseLsof(lsof), parsePs(ps), local);
@@ -1484,8 +1488,9 @@ export default class Spaces extends View {
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
           // An SSH space's connection: a green dot that breathes while it is live, a still red ring when mh-ssh's
           // control master does not answer (refreshPorts()).
-          .when(Boolean(r.ssh) && Boolean(this.sshUp), (el) => {
-            const up = this.sshUp.has(r.ssh);
+          // No dot for a host not asked about yet (a new space, up to 10 s).
+          .when(Boolean(this.sshUp?.has(r.ssh)), (el) => {
+            const up = this.sshUp.get(r.ssh);
             return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
               .when(up, (dot) => dot.bg(t.ansi2).loop("opacity", { from: 0.4, to: 1, period: 1800 })).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
           })
@@ -1726,7 +1731,8 @@ export default class Spaces extends View {
     const ps = panes();
     const ts = terminals();
     // The spaces mh-ssh opened and their hosts (it labels its ssh terminal): read here only.
-    this.sshHost = new Map(ts.filter((k) => k.labels?.["mh.ssh"]).map((k) => [k.labels["herdr.space"], k.labels["mh.ssh"]]));
+    // This computer's terminals only: another machine's label holds an id of that machine, which can be a local space's too.
+    this.sshHost = new Map(ts.filter((k) => k.labels?.["mh.ssh"] && !k.address.includes("/")).map((k) => [k.labels["herdr.space"], k.labels["mh.ssh"]]));
     this.reindex(sp, ps);
     this.publish(sp, ps);
     this.publishFolders();
