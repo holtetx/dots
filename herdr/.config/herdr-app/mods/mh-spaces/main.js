@@ -22,7 +22,7 @@ import { workflowsInit, workflowsRender } from "./workflows.js";
 import { barInit, barRender, plural } from "./bar.js";
 import { prInit, prRender } from "./pr.js";
 import { find } from "./find.js";
-import { recapOf, telling } from "./title.js";
+import { commandOf, recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js";
 import { fillOf } from "./colors.js";
@@ -128,6 +128,11 @@ const treeRow = (el, h, last, color, x, tick = h / 2) => h_flex().relative().fle
   .child(div().absolute().left(11.25 + x).top(tick - 0.75).w(6).h(1.5).bg(color))
   .child(el.flex_1().min_w(0));
 // The program's icon from Herdr's program table (the Claude mark): a one-color glyph or a picture.
+// A card in the sidebar's list: a faint tint of its color, edged in it; all of the color while lit. No color: neutral.
+const card = (color, lit, t) => {
+  const c = (color ?? t.foreground).slice(0, 7);
+  return frame(v_flex(), lit ? (color ?? t.accent) : color ? `${c}59` : t.border, `${c}${color ? "14" : "0a"}`).flex_none().p(3).rounded(10);
+};
 const programIcon = (p, t) => (!p?.icon ? null : p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).size(14).flex_none());
 // An agent's status: mark() for working, blocked and done; a ring when idle.
 const statusOf = (a, t) => mark(a.status, t, 12) ?? div().size(7).mx(2).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
@@ -214,6 +219,7 @@ export default class Spaces extends View {
     this.reposOf = null; // shared("space-folders") they were looked for in
     watchInit(this);
     this.ports = new Map(); // space -> the TCP ports its terminals' programs listen on (this computer)
+    this.sshUp = null; // SSH host -> connected, for the hosts the last poll asked about; null before the first answer
     this.refreshPorts(cx);
     cx.timer.every(PORTS, (cx) => window()?.visible !== false && this.refreshPorts(cx));
     this.card = null; // the space whose hover card shows
@@ -806,8 +812,11 @@ export default class Spaces extends View {
     const agentKept = shared("github.agent-links") ?? {};
     const idx = this.idx;
     const as = idx.as;
+    // An SSH space's Claude starts in a local folder (mh-ssh's `folder`) but works on the host: that folder's
+    // branch and its PR are not the space's, and it does not share the checkout with the spaces that work there.
+    const ssh = this.sshHost;
     const count = {};
-    for (const s of sp) for (const k of this.branchKeys(s.id, true)) count[k] = (count[k] ?? 0) + 1;
+    for (const s of sp) if (!ssh.has(s.id)) for (const k of this.branchKeys(s.id, true)) count[k] = (count[k] ?? 0) + 1;
     // Spaces that share a checkout share its branch, which says nothing about which of them works on its PR.
     const places = {}; // place -> its branch's PR, for the git bar and each agent
     for (const ks of idx.spaces.values()) for (const p of ks) {
@@ -815,8 +824,8 @@ export default class Spaces extends View {
       if (k && count[k] === 1 && this.branchPrs[k]?.url) places[p] = this.branchPrs[k].url;
     }
     const branches = {}; // space -> its where()'s branch PR
-    for (const [id, p] of idx.main) if (places[p]) branches[id] = places[p];
-    const spaceBranches = Object.fromEntries([...idx.owned].map(([id, ks]) => [id, ks.map((p) => places[p]).filter(Boolean)]));
+    for (const [id, p] of idx.main) if (places[p] && !ssh.has(id)) branches[id] = places[p];
+    const spaceBranches = Object.fromEntries([...idx.owned].map(([id, ks]) => [id, ssh.has(id) ? [] : ks.map((p) => places[p]).filter(Boolean)]));
     // Kept whatever the Links tab says, so turning something back on shows it at once.
     const direct = [...Object.values(kept).flat(), ...Object.values(agentKept).flat(), ...Object.values(this.agentLinks).flat(), ...Object.values(spaceBranches).flat(), ...this.historyLinks()];
     const used = new Set(expand([...new Set(direct)], this.items).map((e) => e.url));
@@ -839,13 +848,13 @@ export default class Spaces extends View {
     for (const a of as) {
       const own = [...(agentKept[a.address] ?? []), ...(kept[a.space] ?? [])];
       // Its own checkout's PR: a worktree's agent is not working on the space's branch.
-      const auto = [...(this.agentLinks[a.address] ?? []), places[idx.terms.get(a.address)] ?? null];
+      const auto = [...(this.agentLinks[a.address] ?? []), ssh.has(a.space) ? null : (places[idx.terms.get(a.address)] ?? null)];
       const mine = mineOf(own, auto, new Set(hidden[a.space] ?? []));
       if (mine.length) unexpanded[a.address] = mine;
     }
     const unread = Object.fromEntries(Object.entries(this.unread).filter(([k, u]) => !(this.dismissed[k] >= u.at)));
     this.unreadShown = unread;
-    const gh = { items: this.items, agents: this.agentLinks, branches, places, shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
+    const gh = { items: this.items, agents: this.agentLinks, branches, places, ssh: [...ssh.keys()], shown: { direct: unexpanded, spaces: Object.fromEntries(this.links) }, unread };
     const text = JSON.stringify(gh);
     if (text !== this.published) {
       this.published = text;
@@ -949,9 +958,19 @@ export default class Spaces extends View {
     this.porting = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("sh", ["-c", "lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid="], { timeout: 8000 });
+        // Also which SSH spaces are connected: mh-ssh's control master answers on its socket (asked locally, no network).
+        const all = terminals();
+        const hosts = [...new Set(all.filter((k) => !k.address.includes("/")).map((k) => k.labels?.["mh.ssh"]).filter(Boolean))].sort();
+        // Its own exec and limit: a master that does not answer must not cost the ports their result. null: no answer.
+        const [r, up] = await Promise.all([
+          exec("sh", ["-c", "lsof -iTCP -sTCP:LISTEN -P -n -Fpn 2>/dev/null; echo ---; ps -axo pid=,ppid="], { timeout: 8000 }),
+          exec("sh", ["-c", 'for h in "$@"; do (ssh -S "$HOME/.ssh/mh-$h.sock" -O check -- "$h" </dev/null >/dev/null 2>&1 && echo "$h") & done; wait', "sh", ...hosts], { timeout: 4000 }).then((x) => x.stdout.split("\n"), () => null),
+        ]);
         const [lsof, ps = ""] = r.stdout.split("\n---\n");
-        const local = terminals().filter((t) => t.state === "live" && !t.address.includes("/"));
+        const sshUp = up ? new Map(hosts.map((h) => [h, up.includes(h)])) : this.sshUp;
+        const sshChanged = JSON.stringify([...(sshUp ?? [])]) !== JSON.stringify([...(this.sshUp ?? [])]);
+        this.sshUp = sshUp;
+        const local = all.filter((t) => t.state === "live" && !t.address.includes("/"));
         const by = portsByTerminal(parseLsof(lsof), parsePs(ps), local);
         const ports = new Map();
         for (const t of local) if (by.has(t.address)) {
@@ -960,7 +979,7 @@ export default class Spaces extends View {
         }
         const changed = JSON.stringify([...ports]) !== JSON.stringify([...this.ports]);
         this.ports = ports;
-        if (changed) cx.notify();
+        if (changed || sshChanged) cx.notify();
       } catch {}
       this.porting = false;
     });
@@ -1034,17 +1053,16 @@ export default class Spaces extends View {
 
   // Where each space goes: SSH (mh-ssh labels its ssh terminal), a folder
   // (by hand, else by path), or Other.
-  tree(sp, ps, ts) {
+  tree(sp, ps) {
     const st = this.folderState;
     const list = live(st);
-    const remote = new Set(ts.filter((k) => k.labels?.["mh.ssh"]).map((k) => k.labels["herdr.space"]));
     const inside = new Map(list.map((f) => [f.id, []]));
     const other = [];
     const ssh = [];
     sp.forEach((w) => {
       const g = this.git[where(w, ps)] ?? null;
       const r = { w, g, folder: null };
-      if (!w.machine && remote.has(w.id)) return ssh.push({ ...r, ssh: true });
+      if (!w.machine && this.sshHost.has(w.id)) return ssh.push({ ...r, ssh: this.sshHost.get(w.id) }); // ssh: its host
       r.folder = folderOf(st, this.homes, w.machine ?? "", split(w.id)[1], [place(w, ps), rootOf(g)]);
       const bucket = inside.get(r.folder);
       if (!bucket) r.folder = null;
@@ -1059,13 +1077,12 @@ export default class Spaces extends View {
   // that need you. Publishes the order next/prev and ctrl-1..9 go by
   // (shared("spaces.order")) and every space in list order with the folder it is under
   // (shared("spaces.groups"): id -> folder id, "other" or "ssh").
-  grouped(t, collapsed) {
+  grouped(t, collapsed, ts) {
     const sp = spaces();
     const ps = panes();
-    const ts = terminals();
     claudeCwd.clear();
     for (const k of ts) if (k.labels?.["claude.cwd"]) claudeCwd.set(k.address, k.labels["claude.cwd"]);
-    const tree = this.tree(sp, ps, ts);
+    const tree = this.tree(sp, ps);
     this.rowsById = new Map([...tree.inside.values(), tree.other, tree.ssh].flat().map((r) => [r.w.id, r]));
     this.filed = tree.list.length > 0;
     this.agentsOf = new Map();
@@ -1074,6 +1091,7 @@ export default class Spaces extends View {
     // Claude Code's subagents and background shells, which have no terminal of their own (hooks/herdr-activity.sh sets claude.running).
     this.running = new Map(ts.filter((k) => k.labels?.["claude.running"]).map((k) => [k.address, parsedRunning(k.labels["claude.running"])]));
     this.labels = new Map(ts.map((k) => [k.address, k.labels ?? {}]));
+    this.fg = new Map(ts.map((k) => [k.address, k.foreground])); // terminal -> the program in front: { argv, cwd, name, pid }
     // What each agent says it waits on or did (its own report), for the line under its row.
     this.recaps = new Map(ts.map((k) => [k.address, recapOf(k.report, k.status)]).filter(([, text]) => text));
     this.unreadIds = new Set((shared("mh.unread") ?? []).map((e) => e.space));
@@ -1081,22 +1099,29 @@ export default class Spaces extends View {
     // A Claude waiting idle on its workflow counts as working everywhere (withFlows).
     this.agents = withFlows(agents(), ts);
     for (const a of this.agents) this.agentsOf.set(a.space, [...(this.agentsOf.get(a.space) ?? []), a]);
+    // The terminal a space with no agent shows in its row: the first that runs a program, else its first shell.
+    const tabSpace = new Map(sp.flatMap((s) => (s.tabs ?? []).map((tb) => [tb.id, s.id])));
+    this.termOf = new Map();
+    for (const p of ps) {
+      const id = p.terminal && tabSpace.get(p.tab);
+      if (id && (!this.termOf.has(id) || (this.termOf.get(id).program?.shell && !p.program?.shell))) this.termOf.set(id, p);
+    }
     const folded = new Set(shared("space-folders.folded") ?? []);
     const out = [];
     const order = [];
     const groups = {};
     const hidden = new Set();
-    // A space on a card: a faint tint of its folder's color, edged in it (all of it while shown). Its header,
-    // then, with two or more agents, a row per agent, then its running subagents and shells, on tree lines.
+    // A space is a row: in its folder's card (group()) or, with no agent, on a line of its own. Only a space with an
+    // agent and no folders at all is a card itself. Under the row, with two or more agents, a row per agent, then
+    // its running subagents and shells, on tree lines.
     const now = Date.now();
     const tileX = pref("icon") !== "hidden" ? 26 : 0; // the letter tile (18) and its gap (8)
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
-      const tint = (r.line ?? t.foreground).slice(0, 7);
-      const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
       const mine = this.agentsOf.get(r.w.id) ?? [];
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
-      return [this.dropZone(frame(v_flex(), edge, `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(6).p(3)
+      const el = r.boxed ? v_flex() : !mine.length ? v_flex().px(3) : card(null, r.w.active, t).mt(6);
+      return [this.dropZone(el.id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none()
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1107,9 +1132,13 @@ export default class Spaces extends View {
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
-    const rows = (members, shut) => {
+    const rows = (all, shut, into = out) => {
+      // Spaces with no agent go last in their group.
+      const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
+      const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
+      let hit = false; // the shown space is drawn in this group
       for (const r of members) {
-        Object.assign(r, { calm: calm(r) });
+        Object.assign(r, { calm: calm(r), boxed: into !== out });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
         if (shut && !r.w.active) {
           hidden.add(r.w.id);
@@ -1117,26 +1146,50 @@ export default class Spaces extends View {
         }
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
-        if (r.w.active) this.activeAt = out.length;
-        out.push(...draw(r));
+        if (r.w.active && into === out) this.activeAt = out.length;
+        if (r.w.active) hit = true;
+        into.push(...draw(r));
       }
+      return hit;
+    };
+    // A folder: one card in its color, its header and its spaces as rows in it. [the card, has the shown space]
+    const group = (head, members, shut, color) => {
+      const box = [head];
+      const hit = rows(members, shut, box);
+      return [card(color, hit, t).children(box), hit];
+    };
+    // A folder in the list: a line on the rail, else its card.
+    const section = (id, name, line, head, members, color) => {
+      const shut = folded.has(id);
+      if (collapsed) {
+        out.push(this.railHead(id, name, line, shut, members, t));
+        rows(members, shut);
+        return;
+      }
+      const [el, hit] = group(head(shut), members, shut, color);
+      if (hit) this.activeAt = out.length;
+      out.push(el.id(`folder-card-${id}`).mt(6));
     };
     for (const f of tree.list) {
       const members = tree.inside.get(f.id);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       const treeLine = mix(color, t.chrome);
-      for (const r of members) Object.assign(r, { line: color, treeLine });
-      out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
-      rows(members, folded.has(f.id));
+      for (const r of members) Object.assign(r, { line: color, treeLine, folderName: f.name });
+      section(f.id, f.name, color, (shut) => this.folderHead(f, color, members, shut, t, tree.list), members, f.color ? color : null);
     }
     const dragging = this.pressed !== null && Boolean(this.rowsById.get(this.pressed)?.folder);
-    if (this.filed && (tree.other.length || dragging)) {
-      out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
-      rows(tree.other, folded.has("other"));
-    } else rows(tree.other, false);
+    if (this.filed && (tree.other.length || dragging)) section("other", "Other", t.border, (shut) => this.otherHead(tree.other, shut, t), tree.other, null);
+    else rows(tree.other, false);
+    // SSH spaces: one card pinned under the list (render()), in the list only on the rail. The section has one color.
+    this.pinned = null;
     if (tree.ssh.length) {
-      out.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
-      rows(tree.ssh, folded.has("ssh"));
+      const color = fillOf("ansi6", t, darkOf(t));
+      const shut = folded.has("ssh");
+      for (const r of tree.ssh) Object.assign(r, { line: color, treeLine: mix(color, t.chrome) });
+      if (collapsed) {
+        out.push(this.railHead("ssh", "SSH", color, shut, tree.ssh, t));
+        rows(tree.ssh, shut);
+      } else this.pinned = group(this.sshHead(tree.ssh, shut, t, color), tree.ssh, shut, color)[0];
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
@@ -1183,7 +1236,7 @@ export default class Spaces extends View {
     const from = list.findIndex((x) => x.id === moving);
     const to = list.findIndex((x) => x.id === f.id);
     const add = this.hoverHead === f.id ? this.newIn(f) : null;
-    return h_flex().id(`folder-${f.id}`).relative().h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
+    return h_flex().id(`folder-${f.id}`).relative().h(26).flex_none().px(8).gap(7).items_center().rounded(6)
       .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === f.id, (el) => el.bg(t.selected).text_color(t.foreground))
       .when(moving === f.id && this.overMove !== f.id, (el) => el.opacity(0.5))
@@ -1215,7 +1268,7 @@ export default class Spaces extends View {
   // Spaces in no folder; spaces dragged onto it leave theirs.
   otherHead(members, folded, t) {
     const top = urgent(members);
-    return h_flex().id("other-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
+    return h_flex().id("other-head").h(26).flex_none().px(8).gap(7).items_center().rounded(6)
       .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .when(this.pressed !== null && this.overFolder === "other", (el) => el.bg(t.selected).text_color(t.foreground))
       .on_mouse_down("left", () => { this.moving = "other"; })
@@ -1227,11 +1280,12 @@ export default class Spaces extends View {
   }
 
   // Spaces mh-ssh opened (ctrl-a s): click folds.
-  sshHead(members, folded, t) {
+  sshHead(members, folded, t, color) {
     const top = urgent(members);
-    return h_flex().id("ssh-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+    return h_flex().id("ssh-head").h(26).flex_none().px(8).gap(7).items_center().rounded(6)
+      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
+      .child(svg("mods/workspace-chrome/server.svg").size(12).flex_none().text_color(color))
       .child(div().flex_1().child("SSH"))
       .child(count(members, t))
       .child(chevron(folded, top, t));
@@ -1387,8 +1441,16 @@ export default class Spaces extends View {
     const fill = fillOf(colors[w.id] ?? "ansi6", t, darkOf(t));
     const mine = this.agentsOf.get(w.id) ?? [];
     const one = mine.length === 1 ? mine[0] : null;
-    const label = mine.length > 1 ? alias(w.name, this.hide) : this.label(w);
-    const pic = one && programIcon(one.program, t);
+    const term = mine.length ? null : this.termOf.get(w.id);
+    // What a space with no agent runs ("mise run dev"): its title until someone names the space, then on the right.
+    // Screen-share mode shows the program only: its arguments can name folders and repos.
+    const running = term?.program && !term.program.shell && !r.ssh ? ((!this.hide && commandOf(this.fg.get(term.terminal)?.argv)) || term.program.name) : null;
+    // At the prompt, a space called as its folder would repeat the header over it: the shell's name then ("fish").
+    const idle = term?.program?.shell && !w.named && w.name === r.folderName ? term.program.name : null;
+    const label = mine.length > 1 ? alias(w.name, this.hide) : running && !w.named ? running : (idle ?? this.label(w));
+    // An SSH space runs ssh through a wrapper (env): no program icon or name, its section's header says it.
+    const pic = one ? programIcon(one.program, t)
+      : term && !r.ssh && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
     r.ports = this.ports.get(w.id) ?? [];
     // The card (card.js) says the rest: folder, branch, links, agents. Not while a row is dragged.
     // A Popup with our own open state (cardHover), not a HoverCard: that one keeps open over its whole wrapper,
@@ -1396,6 +1458,7 @@ export default class Spaces extends View {
     // The popup hangs from a 1 px point at the row's top right corner, not from the row: whatever a surface
     // covers besides the card then lies outside the list (hung from the row, moving down a row was slow).
     const open = this.card === w.id && this.pressed === null;
+    const closing = this.cardOver.has(`row:${w.id}`) && this.pressed === null;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -1423,16 +1486,33 @@ export default class Spaces extends View {
           .gap(8)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim))
+          // An SSH space's connection: a green dot that breathes while it is live, a still red ring when mh-ssh's
+          // control master does not answer (refreshPorts()).
+          // No dot for a host not asked about yet (a new space, up to 10 s).
+          .when(Boolean(this.sshUp?.has(r.ssh)), (el) => {
+            const up = this.sshUp.get(r.ssh);
+            return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
+              .when(up, (dot) => dot.bg(t.ansi2).loop("opacity", { from: 0.4, to: 1, period: 1800 })).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
+          })
+          // Only on another machine's space, and on a card of its own (no folders): a row in a folder's card has enough icons.
+          .when(Boolean(w.machine) || (!r.boxed && mine.length > 0), (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
           .when(this.unreadIds.has(w.id), (el) => el.child(div().id(`space-unread-${w.id}`).size(6).flex_none().rounded(3).bg(BLUE[darkOf(t) ? 1 : 0])))
           .child(div().flex_1())
           .when(this.links?.get(w.id)?.length > 0, (el) => el.child(kinds(this.links.get(w.id), this.items, this.unreadShown, t, `gh-${w.id}`, () => openLinks(w.id))))
-          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).child(statusOf(one, t)))
+          .when(Boolean(one), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age(one.since, now))).when(!closing, (el) => el.child(statusOf(one, t))))
           // No agent row: the space's own status (a shell that finished or waits).
-          .when(!mine.length, (el) => el.child(mark(w.status, t, 12) ?? div())),
+          .when(!mine.length, (el) => el
+            .when(Boolean(running) && w.named, (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11).text_color(t.dim).child(running)))
+            .child(mark(w.status, t, 12) ?? div()))
+          // Under the pointer: an x that closes the space, as the menu's Close does (Herdr asks first). It takes the status mark's place.
+          .when(closing, (el) => el.child(div().id(`space-close-${w.id}`).size(16).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer()
+            .text_color(t.muted).hover((st) => st.bg(t.selected).text_color(t.foreground)).tooltip("Close space")
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); track("mh-spaces.sidebar.close", "click"); run("space.close", { id: w.id }); })
+            .child(svg("mods/workspace-chrome/x.svg").size(11)))),
       )
       .child(Popup.new(`space-card-${w.id}`, div().size(1)).absolute().top(0).right(0).anchor("top_left")
         // Beside the sidebar, level with the row, touching it so the pointer can cross onto it.
@@ -1447,6 +1527,8 @@ export default class Spaces extends View {
     const on = this.cardOver, key = `${part}:${id}`;
     // The timers notify through the context their task is given, not the handler's, which has returned by then.
     const show = (to, cx) => { if (this.card !== to) { this.card = to; cx.notify(); } };
+    // A row redraws at once when the pointer comes or goes: its close x (row()).
+    if (part === "row" && over !== on.has(key)) cx.notify();
     if (!over) {
       on.delete(key);
       if (!on.size) cx.spawn(async (cx) => { await cx.sleep(250); if (!on.size) show(null, cx); });
@@ -1647,11 +1729,15 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     const ps = panes();
+    const ts = terminals();
+    // The spaces mh-ssh opened and their hosts (it labels its ssh terminal): read here only.
+    // This computer's terminals only: another machine's label holds an id of that machine, which can be a local space's too.
+    this.sshHost = new Map(ts.filter((k) => k.labels?.["mh.ssh"] && !k.address.includes("/")).map((k) => [k.labels["herdr.space"], k.labels["mh.ssh"]]));
     this.reindex(sp, ps);
     this.publish(sp, ps);
     this.publishFolders();
     // grouped() also gathers what the cards read (titles, recaps), so it runs in both modes.
-    const byFolder = this.grouped(t, collapsed);
+    const byFolder = this.grouped(t, collapsed, ts);
     const byAgent = !collapsed && agentsMode();
     syncOrder(byAgent || shared("layout") === "mh-deck", this.agents);
     const list = byAgent ? agentRows(this, t) : byFolder;
@@ -1680,6 +1766,8 @@ export default class Spaces extends View {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0 && !byAgent) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
         .children(list))
-      .children([watchSection(this, t, collapsed)].filter(Boolean));
+      // The SSH card, outside the list's scroll as WATCHING is; more than six spaces scroll inside it.
+      .children([!byAgent && this.pinned && this.pinned.id("ssh-section").mx(8).mt(6).mb(8).max_h(8 + 26 + 30 * 6).overflow_y_scroll()
+        .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); }), watchSection(this, t, collapsed)].filter(Boolean));
   }
 }

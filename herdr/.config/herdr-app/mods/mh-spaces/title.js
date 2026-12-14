@@ -26,3 +26,15 @@ export function recapOf(report, status) {
   if (report?.kind === "permission") return `needs: ${msg}`;
   return msg;
 }
+
+// What a terminal runs, in a few words: the program without its folder, then its plain arguments, a path among
+// them cut to its last part ("node /x/node_modules/.bin/vite --port 3" is "node vite"). It stops at the first
+// option, assignment or URL, and after 4 words: those hold tokens and passwords, and the sidebar shows this.
+export function commandOf(argv) {
+  const words = (argv ?? []).filter((a) => typeof a === "string" && a);
+  if (!words.length) return null;
+  // A shell that runs a script line (Herdr's launcher: fish -lic '...'): the line is no name.
+  if (/^-\w*c$/.test(words[1] ?? "") && /(^|\/)(sh|bash|zsh|fish|dash|ksh)$/.test(words[0])) return null;
+  const stop = words.findIndex((a, i) => i > 0 && (a.startsWith("-") || a.includes("=") || a.includes("://") || a.includes("@")));
+  return words.slice(0, Math.min(stop === -1 ? words.length : stop, 4)).map((a) => a.replace(/\/+$/, "").split("/").pop() || a).join(" ").slice(0, 80);
+}
