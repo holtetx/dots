@@ -1111,14 +1111,13 @@ export default class Spaces extends View {
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
       const mine = this.agentsOf.get(r.w.id) ?? [];
-      // A space with no agent is a plain card: no folder tint, a neutral edge (the folder's color only while shown).
-      const line = mine.length ? r.line : null;
-      const tint = (line ?? t.foreground).slice(0, 7);
-      const edge = r.w.active ? (r.line ?? t.accent) : line ? `${tint}59` : t.border;
+      const tint = (r.line ?? t.foreground).slice(0, 7);
+      const edge = r.w.active ? (r.line ?? t.accent) : r.line ? `${tint}59` : t.border;
+      // A space with no agent is a bare row, with no card: it takes one line. So is an SSH space: its section is the card (render()).
+      const bare = Boolean(r.ssh) || !mine.length;
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
-      // An SSH space is a bare row: its section is the card (render()).
       const clear = "#00000000";
-      return [this.dropZone(frame(v_flex(), r.ssh ? clear : edge, r.ssh ? clear : `${tint}${line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(r.ssh ? 0 : 6).p(r.ssh ? 0 : 3)
+      return [this.dropZone(frame(v_flex(), bare ? clear : edge, bare ? clear : `${tint}${r.line ? "14" : "0a"}`).id(`space-card-frame-${r.w.id}`), r).rounded(10).flex_none().mt(bare ? 0 : 6).p(bare ? 0 : 3).when(bare && !r.ssh, (el) => el.px(3))
         .child(this.row(r, t, now))
         .children(kids.map(([el, h, tick], i) => treeRow(el, h, i === kids.length - 1, r.treeLine ?? t.input, tileX, tick)))];
     };
@@ -1130,10 +1129,9 @@ export default class Spaces extends View {
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (all, shut, into = out) => {
-      // Spaces with no agent go last in their group, under a TERMINALS line.
+      // Spaces with no agent go last in their group.
       const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
       const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
-      const first = members.length > 0 && !members[0].ssh && !collapsed ? members.find(plain) : null;
       for (const r of members) {
         Object.assign(r, { calm: calm(r) });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
@@ -1141,7 +1139,6 @@ export default class Spaces extends View {
           hidden.add(r.w.id);
           continue;
         }
-        if (r === first) into.push(div().h(16).mt(8).px(8).flex_none().text_size(10).font_semibold().text_color(t.dim).child("TERMINALS"));
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
         if (r.w.active && into === out) this.activeAt = out.length;
@@ -1469,7 +1466,8 @@ export default class Spaces extends View {
             return el.child(div().id(`space-ssh-${w.id}`).size(7).mx(2).flex_none().rounded(4).tooltip(up ? "Connected" : "Not connected")
               .when(up, (dot) => dot.bg(t.ansi2).loop("opacity", { from: 0.4, to: 1, period: 1800 })).when(!up, (dot) => dot.border(1.5).border_color(t.ansi1)));
           })
-          .when(!r.ssh, (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
+          // Not on a local space with no agent either: its program icon is enough on a bare row.
+          .when(!r.ssh && (mine.length > 0 || Boolean(w.machine)), (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
