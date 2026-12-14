@@ -25,7 +25,7 @@ import { find } from "./find.js";
 import { recapOf, telling } from "./title.js";
 import { metaOf, metaPath, namedBranch } from "./subagents.js";
 import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js";
-import { fillOf } from "./colors.js";
+import { MARK, fillOf } from "./colors.js";
 import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
@@ -1101,7 +1101,8 @@ export default class Spaces extends View {
       if (collapsed) return [this.compact(r, t)];
       const mine = this.agentsOf.get(r.w.id) ?? [];
       // A space with no agent is a plain card: no folder tint, a neutral edge (the folder's color only while shown).
-      const line = mine.length ? r.line : null;
+      // Not an SSH space: its host's color is how you tell the machines apart.
+      const line = mine.length || r.ssh ? r.line : null;
       const tint = (line ?? t.foreground).slice(0, 7);
       const edge = r.w.active ? (r.line ?? t.accent) : line ? `${tint}59` : t.border;
       const kids = [...(mine.length > 1 ? mine.map((a) => [this.agentRow(a, t, now), 26]) : []), ...this.runningRows(r, t)];
@@ -1116,11 +1117,11 @@ export default class Spaces extends View {
     const busy = (r) => (this.agentsOf.get(r.w.id) ?? []).some((a) => a.status !== "idle");
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
-    const rows = (all, shut) => {
+    const rows = (all, shut, into = out) => {
       // Spaces with no agent go last in their group, under a TERMINALS line when the group has both kinds.
       const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
       const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
-      const first = members.length > 0 && !plain(members[0]) && !collapsed ? members.find(plain) : null;
+      const first = members.length > 0 && !plain(members[0]) && !members[0].ssh && !collapsed ? members.find(plain) : null;
       for (const r of members) {
         Object.assign(r, { calm: calm(r) });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
@@ -1128,11 +1129,11 @@ export default class Spaces extends View {
           hidden.add(r.w.id);
           continue;
         }
-        if (r === first) out.push(div().h(16).mt(8).px(8).flex_none().text_size(10).font_semibold().text_color(t.dim).child("TERMINALS"));
+        if (r === first) into.push(div().h(16).mt(8).px(8).flex_none().text_size(10).font_semibold().text_color(t.dim).child("TERMINALS"));
         r.n = order.push(r.w.id);
         drawnIds.add(r.w.id);
-        if (r.w.active) this.activeAt = out.length;
-        out.push(...draw(r));
+        if (r.w.active && into === out) this.activeAt = out.length;
+        into.push(...draw(r));
       }
     };
     for (const f of tree.list) {
@@ -1148,9 +1149,18 @@ export default class Spaces extends View {
       out.push(collapsed ? this.railHead("other", "Other", t.border, folded.has("other"), tree.other, t) : this.otherHead(tree.other, folded.has("other"), t));
       rows(tree.other, folded.has("other"));
     } else rows(tree.other, false);
+    // SSH spaces: pinned under the list (render()), in the list only on the rail. Each host has its own color,
+    // the same one every time, picked from its name.
+    this.pinned = [];
     if (tree.ssh.length) {
-      out.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
-      rows(tree.ssh, folded.has("ssh"));
+      const names = Object.keys(MARK);
+      for (const r of tree.ssh) {
+        const color = fillOf(names[[...r.w.name].reduce((n, ch) => n + ch.codePointAt(0), 0) % names.length], t, darkOf(t));
+        Object.assign(r, { line: color, treeLine: mix(color, t.chrome) });
+      }
+      const into = collapsed ? out : this.pinned;
+      into.push(collapsed ? this.railHead("ssh", "SSH", t.border, folded.has("ssh"), tree.ssh, t) : this.sshHead(tree.ssh, folded.has("ssh"), t));
+      rows(tree.ssh, folded.has("ssh"), into);
     }
     if (!sp.length) out.push(machines().find((m) => m.name === null)?.layout === "loading" ? this.loadingRow(t, collapsed) : this.emptyRow(t, collapsed));
     out.push(...this.machineRows(t, collapsed));
@@ -1243,9 +1253,10 @@ export default class Spaces extends View {
   // Spaces mh-ssh opened (ctrl-a s): click folds.
   sshHead(members, folded, t) {
     const top = urgent(members);
-    return h_flex().id("ssh-head").h(26).mt(6).flex_none().px(8).gap(7).items_center().rounded(6)
-      .text_size(12).text_color(t.muted).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
+    return h_flex().id("ssh-head").h(26).flex_none().px(8).gap(7).items_center().rounded(6)
+      .text_size(11).font_semibold().text_color(t.dim).cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_click(() => this.fold("ssh"))
+      .child(svg("mods/workspace-chrome/server.svg").size(12).flex_none())
       .child(div().flex_1().child("SSH"))
       .child(count(members, t))
       .child(chevron(folded, top, t));
@@ -1699,6 +1710,9 @@ export default class Spaces extends View {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0 && !byAgent) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
         .children(list))
-      .children([watchSection(this, t, collapsed)].filter(Boolean));
+      // The SSH spaces, outside the list's scroll as WATCHING is; more than five scroll inside it.
+      .children([!byAgent && this.pinned.length > 0 && v_flex().id("ssh-section").flex_none().mx(8).pt(6).pb(8).border_t_1().border_color(t.border).max_h(26 + 6 + 42 * 5).overflow_y_scroll()
+        .on_mouse_up("left", (_e, cx) => { this.endDrag(); cx.notify(); })
+        .children(this.pinned), watchSection(this, t, collapsed)].filter(Boolean));
   }
 }
