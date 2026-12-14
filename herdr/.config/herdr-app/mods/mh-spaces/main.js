@@ -1149,7 +1149,7 @@ export default class Spaces extends View {
       const members = tree.inside.get(f.id);
       const color = f.color ? fillOf(f.color, t, darkOf(t)) : t.dim;
       const treeLine = mix(color, t.chrome);
-      for (const r of members) Object.assign(r, { line: color, treeLine });
+      for (const r of members) Object.assign(r, { line: color, treeLine, folderName: f.name });
       out.push(collapsed ? this.railHead(f.id, f.name, color, folded.has(f.id), members, t) : this.folderHead(f, color, members, folded.has(f.id), t, tree.list));
       rows(members, folded.has(f.id));
     }
@@ -1421,7 +1421,9 @@ export default class Spaces extends View {
     // What a space with no agent runs ("mise run dev"): its title until someone names the space, then on the right.
     // Screen-share mode shows the program only: its arguments can name folders and repos.
     const running = term?.program && !term.program.shell && !r.ssh ? ((!this.hide && commandOf(this.fg.get(term.terminal)?.argv)) || term.program.name) : null;
-    const label = mine.length > 1 ? alias(w.name, this.hide) : running && !w.named ? running : this.label(w);
+    // At the prompt, a space called as its folder would repeat the header over it: the shell's name then ("fish").
+    const idle = term?.program?.shell && !w.named && w.name === r.folderName ? term.program.name : null;
+    const label = mine.length > 1 ? alias(w.name, this.hide) : running && !w.named ? running : (idle ?? this.label(w));
     // An SSH space runs ssh through a wrapper (env): no program icon or name, its server icon says it.
     const pic = one ? programIcon(one.program, t)
       : term && !r.ssh && (programIcon(term.program, t) ?? svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.dim));
