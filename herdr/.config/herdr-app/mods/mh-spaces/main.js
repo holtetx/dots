@@ -1130,10 +1130,10 @@ export default class Spaces extends View {
     const calm = (r) => !r.w.active && !this.unreadIds.has(r.w.id) && !busy(r);
     const drawnIds = new Set();
     const rows = (all, shut, into = out) => {
-      // Spaces with no agent go last in their group, under a TERMINALS line when the group has both kinds.
+      // Spaces with no agent go last in their group, under a TERMINALS line.
       const plain = (r) => !this.agentsOf.get(r.w.id)?.length;
       const members = [...all.filter((r) => !plain(r)), ...all.filter(plain)];
-      const first = members.length > 0 && !plain(members[0]) && !members[0].ssh && !collapsed ? members.find(plain) : null;
+      const first = members.length > 0 && !members[0].ssh && !collapsed ? members.find(plain) : null;
       for (const r of members) {
         Object.assign(r, { calm: calm(r) });
         groups[r.w.id] = r.ssh ? "ssh" : (r.folder ?? "other");
