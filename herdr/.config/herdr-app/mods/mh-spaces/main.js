@@ -1451,7 +1451,8 @@ export default class Spaces extends View {
           .gap(8)
           .items_center()
           .when(pref("icon") !== "hidden", (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color(ink(fill)).child([...label][0]?.toUpperCase() ?? "?")))
-          .child(svg(`mods/workspace-chrome/${w.machine || r.ssh ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim))
+          // Not in the SSH section: its header has the icon.
+          .when(!r.ssh, (el) => el.child(svg(`mods/workspace-chrome/${w.machine ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(r.line ?? t.dim)))
           .when(Boolean(pic), (el) => el.child(pic))
           .child(div().id(`space-name-${w.id}`).flex_shrink(1).min_w(48).truncate().text_color(r.calm ? t.muted : t.foreground).child(label))
           // Unread: an agent finished while you were elsewhere, or the menu's Mark unread.
