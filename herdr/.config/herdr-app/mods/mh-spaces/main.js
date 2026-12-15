@@ -212,6 +212,7 @@ export default class Spaces extends View {
     this.unreadAt = 0;
     this.unreading = false;
     this.linksAt = 0;
+    this.syncing = 0;
     this.backfilled = {}; // machine ("" here) -> when its transcripts were last read
     this.missing = new Set(); // "machine\0space" with links whose space wasn't there at the last sync
     this.boardRepos = {}; // machine ("" here) -> the GitHub repos in its sidebar folders: [{ repo, path }]
@@ -681,9 +682,9 @@ export default class Spaces extends View {
   // this screen kept itself is moved in. Its live Claude sessions' links go in its
   // mh-tasks, and every machine's sessions there into shared("tasks.sessions").
   linksDue(now, cx) {
-    // A pass a mod reload strands never settles: after 2 min, start a new one.
-    if ((this.syncing && now - this.linksAt < 120000) || now - this.linksAt < (window().active ? 10000 : 60000)) return;
-    this.syncing = true;
+    // The pass's start time. A pass a mod reload strands never settles: after 2 min, start a new one.
+    if (now - this.syncing < 120000 || now - this.linksAt < (window().active ? 10000 : 60000)) return;
+    const started = (this.syncing = now);
     this.linksAt = now;
     const before = edited();
     cx.spawn(async (cx) => {
@@ -748,7 +749,7 @@ export default class Spaces extends View {
       } catch (e) {
         console.log(`mh-spaces: links: ${e?.stack ?? e}`);
       } finally {
-        this.syncing = false;
+        if (this.syncing === started) this.syncing = 0;
       }
       cx.notify();
     });
