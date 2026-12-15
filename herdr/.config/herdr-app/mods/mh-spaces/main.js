@@ -681,69 +681,75 @@ export default class Spaces extends View {
   // this screen kept itself is moved in. Its live Claude sessions' links go in its
   // mh-tasks, and every machine's sessions there into shared("tasks.sessions").
   linksDue(now, cx) {
-    if (this.syncing || now - this.linksAt < (window().active ? 10000 : 60000)) return;
+    // A pass a mod reload strands never settles: after 2 min, start a new one.
+    if ((this.syncing && now - this.linksAt < 120000) || now - this.linksAt < (window().active ? 10000 : 60000)) return;
     this.syncing = true;
     this.linksAt = now;
     const before = edited();
     cx.spawn(async (cx) => {
-      const known = machines();
-      const names = new Set(known.map((m) => m.name ?? null));
-      const cache = { "github.links": {}, "github.hidden": {}, "github.agent-links": {} };
-      for (const [key, into] of Object.entries(cache))
-        for (const [id, urls] of Object.entries(shared(key) ?? {})) if (urls?.length && names.has(machineOf(id))) into[id] = urls;
-      const tasks = Object.fromEntries(Object.entries(shared("tasks.sessions") ?? {}).filter(([id]) => names.has(machineOf(id))));
-      const moved = new Set(shared("github.links.moved") ?? []);
-      const missing = new Set();
-      for (const m of known.filter((m) => m.layout === "ready")) {
-        const on = m.name ?? null;
-        const mine = (id) => machineOf(id) === on;
-        const full = (bare) => (on ? `${on}/${bare}` : bare);
-        const live = {
-          spaces: new Set(spaces().filter((s) => (s.machine ?? null) === on).map((s) => split(s.id)[1])),
-          agents: new Set(terminals().filter((t) => t.state === "live" && mine(t.address)).map((t) => split(t.address)[1])),
-        };
-        const move = !moved.has(on ?? "");
-        try {
-          const doc = await updateLinks(on, (doc) => {
-            if (move) {
-              const ids = new Set([...Object.keys(cache["github.links"]), ...Object.keys(cache["github.hidden"])].filter(mine));
-              for (const id of ids) {
-                const bare = split(id)[1];
-                const join = (key, field) => [...new Set([...(doc.spaces[bare]?.[field] ?? []), ...(cache[key][id] ?? [])])];
-                doc.spaces[bare] = { links: join("github.links", "links"), hidden: join("github.hidden", "hidden") };
+      try {
+        const known = machines();
+        const names = new Set(known.map((m) => m.name ?? null));
+        const cache = { "github.links": {}, "github.hidden": {}, "github.agent-links": {} };
+        for (const [key, into] of Object.entries(cache))
+          for (const [id, urls] of Object.entries(shared(key) ?? {})) if (urls?.length && names.has(machineOf(id))) into[id] = urls;
+        const tasks = Object.fromEntries(Object.entries(shared("tasks.sessions") ?? {}).filter(([id]) => names.has(machineOf(id))));
+        const moved = new Set(shared("github.links.moved") ?? []);
+        const missing = new Set();
+        for (const m of known.filter((m) => m.layout === "ready")) {
+          const on = m.name ?? null;
+          const mine = (id) => machineOf(id) === on;
+          const full = (bare) => (on ? `${on}/${bare}` : bare);
+          const live = {
+            spaces: new Set(spaces().filter((s) => (s.machine ?? null) === on).map((s) => split(s.id)[1])),
+            agents: new Set(terminals().filter((t) => t.state === "live" && mine(t.address)).map((t) => split(t.address)[1])),
+          };
+          const move = !moved.has(on ?? "");
+          try {
+            const doc = await updateLinks(on, (doc) => {
+              if (move) {
+                const ids = new Set([...Object.keys(cache["github.links"]), ...Object.keys(cache["github.hidden"])].filter(mine));
+                for (const id of ids) {
+                  const bare = split(id)[1];
+                  const join = (key, field) => [...new Set([...(doc.spaces[bare]?.[field] ?? []), ...(cache[key][id] ?? [])])];
+                  doc.spaces[bare] = { links: join("github.links", "links"), hidden: join("github.hidden", "hidden") };
+                }
               }
-            }
-            for (const kind of ["spaces", "agents"]) {
-              for (const bare of Object.keys(doc[kind])) {
-                if (live[kind].has(bare)) continue;
-                const k = `${kind}\0${on ?? ""}\0${bare}`;
-                if (this.missing.has(k)) delete doc[kind][bare];
-                else missing.add(k);
+              for (const kind of ["spaces", "agents"]) {
+                for (const bare of Object.keys(doc[kind])) {
+                  if (live[kind].has(bare)) continue;
+                  const k = `${kind}\0${on ?? ""}\0${bare}`;
+                  if (this.missing.has(k)) delete doc[kind][bare];
+                  else missing.add(k);
+                }
               }
+              return doc;
+            });
+            for (const into of Object.values(cache)) for (const id of Object.keys(into)) if (mine(id)) delete into[id];
+            for (const [bare, e] of Object.entries(doc.spaces)) {
+              if (e.links?.length) cache["github.links"][full(bare)] = e.links;
+              if (e.hidden?.length) cache["github.hidden"][full(bare)] = e.hidden;
             }
-            return doc;
-          });
-          for (const into of Object.values(cache)) for (const id of Object.keys(into)) if (mine(id)) delete into[id];
-          for (const [bare, e] of Object.entries(doc.spaces)) {
-            if (e.links?.length) cache["github.links"][full(bare)] = e.links;
-            if (e.hidden?.length) cache["github.hidden"][full(bare)] = e.hidden;
-          }
-          for (const [bare, e] of Object.entries(doc.agents)) if (e.links?.length) cache["github.agent-links"][full(bare)] = e.links;
-          moved.add(on ?? "");
-        } catch {}
-        try {
-          const sessions = await this.recordHistory(on, mine, before);
-          for (const id of Object.keys(tasks)) if (mine(id)) delete tasks[id];
-          for (const [sid, e] of Object.entries(sessions)) tasks[full(sid)] = { ...e, machine: on };
-        } catch {}
+            for (const [bare, e] of Object.entries(doc.agents)) if (e.links?.length) cache["github.agent-links"][full(bare)] = e.links;
+            moved.add(on ?? "");
+          } catch {}
+          try {
+            const sessions = await this.recordHistory(on, mine, before);
+            for (const id of Object.keys(tasks)) if (mine(id)) delete tasks[id];
+            for (const [sid, e] of Object.entries(sessions)) tasks[full(sid)] = { ...e, machine: on };
+          } catch {}
+        }
+        this.missing = missing;
+        if (edited() === before) {
+          for (const [key, value] of Object.entries(cache)) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? {})) setShared(key, value);
+          if (moved.size !== (shared("github.links.moved") ?? []).length) setShared("github.links.moved", [...moved]);
+          if (canon(tasks) !== canon(shared("tasks.sessions") ?? {})) setShared("tasks.sessions", tasks);
+        } else this.linksAt = 0;
+      } catch (e) {
+        console.log(`mh-spaces: links: ${e?.stack ?? e}`);
+      } finally {
+        this.syncing = false;
       }
-      this.missing = missing;
-      if (edited() === before) {
-        for (const [key, value] of Object.entries(cache)) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? {})) setShared(key, value);
-        if (moved.size !== (shared("github.links.moved") ?? []).length) setShared("github.links.moved", [...moved]);
-        if (canon(tasks) !== canon(shared("tasks.sessions") ?? {})) setShared("tasks.sessions", tasks);
-      } else this.linksAt = 0;
-      this.syncing = false;
       cx.notify();
     });
   }
