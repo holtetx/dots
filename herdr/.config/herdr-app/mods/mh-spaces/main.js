@@ -696,7 +696,7 @@ export default class Spaces extends View {
           for (const [id, urls] of Object.entries(shared(key) ?? {})) if (urls?.length && names.has(machineOf(id))) into[id] = urls;
         const tasks = Object.fromEntries(Object.entries(shared("tasks.sessions") ?? {}).filter(([id]) => names.has(machineOf(id))));
         const moved = new Set(shared("github.links.moved") ?? []);
-        const missing = new Set();
+        const missing = new Set(), prev = this.missing;
         for (const m of known.filter((m) => m.layout === "ready")) {
           const on = m.name ?? null;
           const mine = (id) => machineOf(id) === on;
@@ -720,7 +720,7 @@ export default class Spaces extends View {
                 for (const bare of Object.keys(doc[kind])) {
                   if (live[kind].has(bare)) continue;
                   const k = `${kind}\0${on ?? ""}\0${bare}`;
-                  if (this.missing.has(k)) delete doc[kind][bare];
+                  if (prev.has(k)) delete doc[kind][bare];
                   else missing.add(k);
                 }
               }
@@ -740,6 +740,8 @@ export default class Spaces extends View {
             for (const [sid, e] of Object.entries(sessions)) tasks[full(sid)] = { ...e, machine: on };
           } catch {}
         }
+        // A pass the 2 min fallback replaced writes nothing: the newer one's result wins.
+        if (this.syncing !== started) return;
         this.missing = missing;
         if (edited() === before) {
           for (const [key, value] of Object.entries(cache)) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? {})) setShared(key, value);
