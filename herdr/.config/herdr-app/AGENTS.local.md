@@ -285,4 +285,5 @@ A second window closes with `cmd-q`.
 - `tab` and `shift-tab` never reach `on_key_down`: the app binds them to focus movement. Bind them to an action of your own in a `key_context` (`cx.bind_keys` in `init`, `.key_context(...).on_action(...)` on the root), as the board and the spacing dialog do.
 - `exec` never closes stdin: a program that reads stdin when it is not a terminal (`op`) waits forever. Run it as `sh -c '... </dev/null'`.
 - Herdr adds `gpui-kit.d.ts` and `jsconfig.json` to mod folders. They are ignored by git.
+- A background pass in mh-spaces (a poll or sync in `cx.spawn`) goes through `busy()` and `startPass()` in `mods/mh-spaces/pass.js`, not a bare busy flag: a pass that threw or that a reload stranded once left its flag set and stopped the link sync for 14 h (2026-12-15). Test: `node --test mods/mh-spaces/pass.test.mjs`.
 - A popup grows with its content. A child with `flex_1().min_h(0)` gets 0 px in it, and an overlay `"height": 0` shows nothing.

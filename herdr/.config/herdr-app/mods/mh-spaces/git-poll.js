@@ -3,6 +3,7 @@
 
 import { exec, watchFolder } from "herdr";
 import { githubRepo } from "./github.js";
+import { busy, startPass } from "./pass.js";
 
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
@@ -45,9 +46,8 @@ export function sameRepo(view, key, keys) {
 // One look at a time, each place once however often it was asked for meanwhile.
 export function refreshGit(view, keys, cx) {
   for (const k of keys) view.pending.add(k);
-  if (view.refreshing) return;
-  view.refreshing = true;
-  cx.spawn(async (cx) => {
+  if (busy(view, "refreshing")) return;
+  startPass(view, "refreshing", cx, "git", async (cx) => {
     while (view.pending.size) {
       const keys = [...view.pending];
       view.pending.clear();
@@ -61,7 +61,6 @@ export function refreshGit(view, keys, cx) {
       view.watching.delete(repo);
       pending.cancel();
     }
-    view.refreshing = false;
     cx.notify();
   });
 }

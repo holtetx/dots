@@ -28,6 +28,7 @@ import { agentIdOf, grouped, journalOf, phasesOf, progressOf } from "./flows.js"
 import { fillOf } from "./colors.js";
 import { BLUE } from "./jira.js";
 import { discoverRepos } from "./board-data.js";
+import { busy, startPass } from "./pass.js";
 import { toggleWatch, watchDue, watchInit, watchSection } from "./watch.js";
 import { loadPrompts, spaceCard } from "./card.js";
 import { marksIn, spaceOfTerminal, unreadOf } from "./unread.js";
@@ -210,9 +211,7 @@ export default class Spaces extends View {
     this.unread = gh.unread ?? {}; // prKey -> { id, reason, at }: GitHub's unread notifications about PRs
     this.dismissed = {}; // prKey -> the news opened from a badge (its at)
     this.unreadAt = 0;
-    this.unreading = false;
     this.linksAt = 0;
-    this.syncing = 0;
     this.backfilled = {}; // machine ("" here) -> when its transcripts were last read
     this.missing = new Set(); // "machine\0space" with links whose space wasn't there at the last sync
     this.boardRepos = {}; // machine ("" here) -> the GitHub repos in its sidebar folders: [{ repo, path }]
@@ -313,12 +312,11 @@ export default class Spaces extends View {
   boardDue(now, cx) {
     const sf = shared("space-folders");
     const text = JSON.stringify(sf?.folders ?? []);
-    if (sf && !this.discovering && (now > this.reposAt || text !== this.reposOf)) {
-      this.discovering = true;
+    if (sf && !busy(this, "discovering", now) && (now > this.reposAt || text !== this.reposOf)) {
       this.reposOf = text;
       this.reposAt = now + BOARD_REPOS;
       const on = [null, ...this.machines.filter((m) => m.state === "connected").map((m) => m.name)];
-      cx.spawn(async (cx) => {
+      startPass(this, "discovering", cx, "repos", async (cx) => {
         for (const m of on) {
           try {
             this.boardRepos[m ?? ""] = await discoverRepos(sf.folders ?? [], m);
@@ -327,7 +325,6 @@ export default class Spaces extends View {
         const all = new Map(Object.values(this.boardRepos).flat().reverse().map(({ repo }) => [repo.toLowerCase(), repo]));
         const list = [...all.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
         if (JSON.stringify(list) !== JSON.stringify(shared("board.repos") ?? [])) setShared("board.repos", list);
-        this.discovering = false;
         cx.notify();
       });
     }
@@ -404,10 +401,9 @@ export default class Spaces extends View {
   // shared("tasks.forget.ask"): [{ id: "<machine>/<session id>", url }].
   forgetDue(cx) {
     const asks = shared("tasks.forget.ask") ?? [];
-    if (!asks.length || this.forgetting) return;
+    if (!asks.length || busy(this, "forgetting")) return;
     setShared("tasks.forget.ask", []);
-    this.forgetting = true;
-    cx.spawn(async (cx) => {
+    startPass(this, "forgetting", cx, "forget", async (cx) => {
       for (const ask of asks) {
         const [on, sid] = split(ask.id);
         try {
@@ -416,7 +412,6 @@ export default class Spaces extends View {
           notify({ title: "Couldn't forget the link", body: String(e?.message ?? e), level: "error" });
         }
       }
-      this.forgetting = false;
       this.linksAt = 0;
       cx.notify();
     });
@@ -425,14 +420,13 @@ export default class Spaces extends View {
   // Each machine's transcripts' links into its mh-tasks, for sessions from before it was
   // kept or outside Herdr: once it's in, then every 15 minutes while the window is in front.
   backfillDue(now, cx) {
-    if (this.backfilling) return;
+    if (busy(this, "backfilling", now)) return;
     const due = machines().filter((m) => {
       const at = this.backfilled[m.name ?? ""];
       return m.layout === "ready" && (!at || (window().active && now - at > BACKFILL));
     });
     if (!due.length) return;
-    this.backfilling = true;
-    cx.spawn(async (cx) => {
+    startPass(this, "backfilling", cx, "backfill", async (cx) => {
       for (const m of due) {
         this.backfilled[m.name ?? ""] = Date.now();
         try {
@@ -440,7 +434,6 @@ export default class Spaces extends View {
           if (found.length) await backfillHistory(m.name ?? null, found);
         } catch {}
       }
-      this.backfilling = false;
       this.linksAt = 0;
       cx.notify();
     });
@@ -495,23 +488,19 @@ export default class Spaces extends View {
       setShared("space-folders.ask", []);
       for (const a of asks) this.ask(a);
     }
-    if (this.foldering) return;
+    if (busy(this, "foldering", now)) return;
     const ready = machines().filter((m) => m.layout === "ready").map((m) => m.name ?? "").sort().join("\0");
     const stale = ready !== this.foldersReady || now - this.foldersAt > (window().active ? 10000 : 60000);
     if (!stale && !this.folderWrites.length) return;
     this.foldersReady = ready;
-    this.foldering = true;
-    cx.spawn(async (cx) => {
+    startPass(this, "foldering", cx, "folders", async (cx) => {
       try {
         while (this.folderWrites.length) await this.writeFolders(this.folderWrites.splice(0));
         await this.syncFolders();
-      } catch (e) {
-        console.log(`mh-spaces: folders: ${e?.stack ?? e}`);
       } finally {
         this.foldersAt = Date.now();
-        this.foldering = false;
+        cx.notify();
       }
-      cx.notify();
     });
   }
 
@@ -682,77 +671,69 @@ export default class Spaces extends View {
   // this screen kept itself is moved in. Its live Claude sessions' links go in its
   // mh-tasks, and every machine's sessions there into shared("tasks.sessions").
   linksDue(now, cx) {
-    // The pass's start time. A pass a mod reload strands never settles: after 2 min, start a new one.
-    if (now - this.syncing < 120000 || now - this.linksAt < (window().active ? 10000 : 60000)) return;
-    const started = (this.syncing = now);
+    if (busy(this, "syncing", now) || now - this.linksAt < (window().active ? 10000 : 60000)) return;
     this.linksAt = now;
     const before = edited();
-    cx.spawn(async (cx) => {
-      try {
-        const known = machines();
-        const names = new Set(known.map((m) => m.name ?? null));
-        const cache = { "github.links": {}, "github.hidden": {}, "github.agent-links": {} };
-        for (const [key, into] of Object.entries(cache))
-          for (const [id, urls] of Object.entries(shared(key) ?? {})) if (urls?.length && names.has(machineOf(id))) into[id] = urls;
-        const tasks = Object.fromEntries(Object.entries(shared("tasks.sessions") ?? {}).filter(([id]) => names.has(machineOf(id))));
-        const moved = new Set(shared("github.links.moved") ?? []);
-        const missing = new Set(), prev = this.missing;
-        for (const m of known.filter((m) => m.layout === "ready")) {
-          const on = m.name ?? null;
-          const mine = (id) => machineOf(id) === on;
-          const full = (bare) => (on ? `${on}/${bare}` : bare);
-          const live = {
-            spaces: new Set(spaces().filter((s) => (s.machine ?? null) === on).map((s) => split(s.id)[1])),
-            agents: new Set(terminals().filter((t) => t.state === "live" && mine(t.address)).map((t) => split(t.address)[1])),
-          };
-          const move = !moved.has(on ?? "");
-          try {
-            const doc = await updateLinks(on, (doc) => {
-              if (move) {
-                const ids = new Set([...Object.keys(cache["github.links"]), ...Object.keys(cache["github.hidden"])].filter(mine));
-                for (const id of ids) {
-                  const bare = split(id)[1];
-                  const join = (key, field) => [...new Set([...(doc.spaces[bare]?.[field] ?? []), ...(cache[key][id] ?? [])])];
-                  doc.spaces[bare] = { links: join("github.links", "links"), hidden: join("github.hidden", "hidden") };
-                }
+    startPass(this, "syncing", cx, "links", async (cx, current) => {
+      const known = machines();
+      const names = new Set(known.map((m) => m.name ?? null));
+      const cache = { "github.links": {}, "github.hidden": {}, "github.agent-links": {} };
+      for (const [key, into] of Object.entries(cache))
+        for (const [id, urls] of Object.entries(shared(key) ?? {})) if (urls?.length && names.has(machineOf(id))) into[id] = urls;
+      const tasks = Object.fromEntries(Object.entries(shared("tasks.sessions") ?? {}).filter(([id]) => names.has(machineOf(id))));
+      const moved = new Set(shared("github.links.moved") ?? []);
+      const missing = new Set(), prev = this.missing;
+      for (const m of known.filter((m) => m.layout === "ready")) {
+        const on = m.name ?? null;
+        const mine = (id) => machineOf(id) === on;
+        const full = (bare) => (on ? `${on}/${bare}` : bare);
+        const live = {
+          spaces: new Set(spaces().filter((s) => (s.machine ?? null) === on).map((s) => split(s.id)[1])),
+          agents: new Set(terminals().filter((t) => t.state === "live" && mine(t.address)).map((t) => split(t.address)[1])),
+        };
+        const move = !moved.has(on ?? "");
+        try {
+          const doc = await updateLinks(on, (doc) => {
+            if (move) {
+              const ids = new Set([...Object.keys(cache["github.links"]), ...Object.keys(cache["github.hidden"])].filter(mine));
+              for (const id of ids) {
+                const bare = split(id)[1];
+                const join = (key, field) => [...new Set([...(doc.spaces[bare]?.[field] ?? []), ...(cache[key][id] ?? [])])];
+                doc.spaces[bare] = { links: join("github.links", "links"), hidden: join("github.hidden", "hidden") };
               }
-              for (const kind of ["spaces", "agents"]) {
-                for (const bare of Object.keys(doc[kind])) {
-                  if (live[kind].has(bare)) continue;
-                  const k = `${kind}\0${on ?? ""}\0${bare}`;
-                  if (prev.has(k)) delete doc[kind][bare];
-                  else missing.add(k);
-                }
-              }
-              return doc;
-            });
-            for (const into of Object.values(cache)) for (const id of Object.keys(into)) if (mine(id)) delete into[id];
-            for (const [bare, e] of Object.entries(doc.spaces)) {
-              if (e.links?.length) cache["github.links"][full(bare)] = e.links;
-              if (e.hidden?.length) cache["github.hidden"][full(bare)] = e.hidden;
             }
-            for (const [bare, e] of Object.entries(doc.agents)) if (e.links?.length) cache["github.agent-links"][full(bare)] = e.links;
-            moved.add(on ?? "");
-          } catch {}
-          try {
-            const sessions = await this.recordHistory(on, mine, before);
-            for (const id of Object.keys(tasks)) if (mine(id)) delete tasks[id];
-            for (const [sid, e] of Object.entries(sessions)) tasks[full(sid)] = { ...e, machine: on };
-          } catch {}
-        }
-        // A pass the 2 min fallback replaced writes nothing: the newer one's result wins.
-        if (this.syncing !== started) return;
-        this.missing = missing;
-        if (edited() === before) {
-          for (const [key, value] of Object.entries(cache)) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? {})) setShared(key, value);
-          if (moved.size !== (shared("github.links.moved") ?? []).length) setShared("github.links.moved", [...moved]);
-          if (canon(tasks) !== canon(shared("tasks.sessions") ?? {})) setShared("tasks.sessions", tasks);
-        } else this.linksAt = 0;
-      } catch (e) {
-        console.log(`mh-spaces: links: ${e?.stack ?? e}`);
-      } finally {
-        if (this.syncing === started) this.syncing = 0;
+            for (const kind of ["spaces", "agents"]) {
+              for (const bare of Object.keys(doc[kind])) {
+                if (live[kind].has(bare)) continue;
+                const k = `${kind}\0${on ?? ""}\0${bare}`;
+                if (prev.has(k)) delete doc[kind][bare];
+                else missing.add(k);
+              }
+            }
+            return doc;
+          });
+          for (const into of Object.values(cache)) for (const id of Object.keys(into)) if (mine(id)) delete into[id];
+          for (const [bare, e] of Object.entries(doc.spaces)) {
+            if (e.links?.length) cache["github.links"][full(bare)] = e.links;
+            if (e.hidden?.length) cache["github.hidden"][full(bare)] = e.hidden;
+          }
+          for (const [bare, e] of Object.entries(doc.agents)) if (e.links?.length) cache["github.agent-links"][full(bare)] = e.links;
+          moved.add(on ?? "");
+        } catch {}
+        try {
+          const sessions = await this.recordHistory(on, mine, before);
+          for (const id of Object.keys(tasks)) if (mine(id)) delete tasks[id];
+          for (const [sid, e] of Object.entries(sessions)) tasks[full(sid)] = { ...e, machine: on };
+        } catch {}
       }
+      // A pass the 2 min fallback replaced writes nothing: the newer one's result wins.
+      if (!current()) return;
+      this.missing = missing;
+      if (edited() === before) {
+        for (const [key, value] of Object.entries(cache)) if (JSON.stringify(value) !== JSON.stringify(shared(key) ?? {})) setShared(key, value);
+        if (moved.size !== (shared("github.links.moved") ?? []).length) setShared("github.links.moved", [...moved]);
+        if (canon(tasks) !== canon(shared("tasks.sessions") ?? {})) setShared("tasks.sessions", tasks);
+      } else this.linksAt = 0;
       cx.notify();
     });
   }
@@ -772,9 +753,8 @@ export default class Spaces extends View {
     const gone = Object.keys(this.agentLinks).filter((address) => !seen[address]);
     for (const address of gone) delete this.agentLinks[address];
     if (gone.length) cx.notify();
-    if (!this.scanQueue.size || this.scanning) return;
-    this.scanning = true;
-    cx.spawn(async (cx) => {
+    if (!this.scanQueue.size || busy(this, "scanning")) return;
+    startPass(this, "scanning", cx, "scan", async (cx) => {
       while (this.scanQueue.size) {
         const [address] = this.scanQueue;
         this.scanQueue.delete(address);
@@ -787,7 +767,6 @@ export default class Spaces extends View {
           for (const url of urls) this.stale.add(url);
         } catch {}
       }
-      this.scanning = false;
       cx.notify();
     });
   }
@@ -921,51 +900,45 @@ export default class Spaces extends View {
     // Workflow runs: their journal every pass (agents, phase), parsed when it changed; their script's phases once.
     const runs = new Map(local.flatMap((list) => grouped(list)).filter((g) => g.kind === "workflow" && g.file).map((g) => [g.file, g.script]));
     for (const file of this.flows.keys()) if (!runs.has(file)) this.flows.delete(file);
-    if ((!files.size && !runs.size) || this.subbing) return;
-    this.subbing = true;
-    cx.spawn(async (cx) => {
-      try {
-        let changed = false;
-        await Promise.all([...runs].map(async ([file, script]) => {
-          const was = this.flows.get(file);
-          const text = await readTextFile(file).catch(() => null);
-          // The script is read once it is known (the run's entry can come after its agents'); a failed read again.
-          const fresh = script && was?.script !== script;
-          if (was && text === was.text && !fresh) return;
-          const source = fresh ? await readTextFile(script).catch(() => null) : null;
-          const phases = fresh ? phasesOf(source) : was?.phases ?? [];
-          this.flows.set(file, { text, journal: journalOf(text), phases, script: fresh && source === null ? null : script || was?.script });
+    if ((!files.size && !runs.size) || busy(this, "subbing")) return;
+    startPass(this, "subbing", cx, "subagents", async (cx) => {
+      let changed = false;
+      await Promise.all([...runs].map(async ([file, script]) => {
+        const was = this.flows.get(file);
+        const text = await readTextFile(file).catch(() => null);
+        // The script is read once it is known (the run's entry can come after its agents'); a failed read again.
+        const fresh = script && was?.script !== script;
+        if (was && text === was.text && !fresh) return;
+        const source = fresh ? await readTextFile(script).catch(() => null) : null;
+        const phases = fresh ? phasesOf(source) : was?.phases ?? [];
+        this.flows.set(file, { text, journal: journalOf(text), phases, script: fresh && source === null ? null : script || was?.script });
+        changed = true;
+      }));
+      await Promise.all([...files].map(async (file) => {
+        let sub = this.subs.get(file);
+        if (!sub) {
+          const text = await readTextFile(metaPath(file)).catch(() => null);
+          // Not there yet, or caught half written: again on the next pass.
+          const meta = text === null ? null : metaOf(text);
+          if (!meta) return;
+          this.subs.set(file, sub = { ...meta, branch: null, asked: 0 });
           changed = true;
-        }));
-        await Promise.all([...files].map(async (file) => {
-          let sub = this.subs.get(file);
-          if (!sub) {
-            const text = await readTextFile(metaPath(file)).catch(() => null);
-            // Not there yet, or caught half written: again on the next pass.
-            const meta = text === null ? null : metaOf(text);
-            if (!meta) return;
-            this.subs.set(file, sub = { ...meta, branch: null, asked: 0 });
-            changed = true;
-          }
-          // The agent names its branch once: a process every pass for the first minute, then every eighth
-          // pass (one that keeps Claude Code's own name is still asked, but rarely), and none once it is named.
-          if (!sub.worktree || namedBranch(sub.branch)) return;
-          if (sub.asked++ >= 15 && sub.asked % 8) return;
-          const r = await exec("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: sub.worktree, timeout: 3000 }).catch(() => null);
-          const branch = r?.stdout?.trim() || null;
-          if (branch !== sub.branch) { sub.branch = branch; changed = true; }
-        }));
-        if (changed) cx.notify();
-      } finally {
-        this.subbing = false;
-      }
+        }
+        // The agent names its branch once: a process every pass for the first minute, then every eighth
+        // pass (one that keeps Claude Code's own name is still asked, but rarely), and none once it is named.
+        if (!sub.worktree || namedBranch(sub.branch)) return;
+        if (sub.asked++ >= 15 && sub.asked % 8) return;
+        const r = await exec("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: sub.worktree, timeout: 3000 }).catch(() => null);
+        const branch = r?.stdout?.trim() || null;
+        if (branch !== sub.branch) { sub.branch = branch; changed = true; }
+      }));
+      if (changed) cx.notify();
     });
   }
 
   refreshPorts(cx) {
-    if (checking() || this.porting) return;
-    this.porting = true;
-    cx.spawn(async (cx) => {
+    if (checking() || busy(this, "porting")) return;
+    startPass(this, "porting", cx, "ports", async (cx) => {
       try {
         // Also which SSH spaces are connected: mh-ssh's control master answers on its socket (asked locally, no network).
         const all = terminals();
@@ -990,7 +963,6 @@ export default class Spaces extends View {
         this.ports = ports;
         if (changed || sshChanged) cx.notify();
       } catch {}
-      this.porting = false;
     });
   }
 
