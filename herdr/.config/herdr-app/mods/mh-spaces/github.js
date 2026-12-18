@@ -125,6 +125,7 @@ export function reviewsOf(n) {
 
 // `gh`: shared("github"). On the shown space, the focused terminal's branch PR first, as the git bar.
 export function spacePr(id, gh) {
+  if (id == null) return null;
   const f = focused();
   const here = f?.space === id && f.terminal && !gh.ssh?.includes(id) && gh.places?.[shared("git.places")?.terms?.[f.terminal]];
   if (here && !(shared("github.hidden")?.[id] ?? []).includes(here)) return here;
